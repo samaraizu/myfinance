@@ -138,7 +138,9 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .hero-rate.over-limit p{color:#ffb3b3!important}
 .hero-rate .pace{border-left-color:#fff}
 .hero-rate p{color:rgba(255,255,255,.85)!important}
-.night-hero .tabs{border-bottom-color:var(--line)}
+/* タブだけを上に固定する。古い固定バー（月・残り）は出さない */
+.app > .tabs{position:sticky;top:0;z-index:6;background:var(--bg);margin:0 -16px 12px;padding:env(safe-area-inset-top,0px) 60px 0 16px;width:auto;border-bottom-color:var(--line)}
+.skin-night .bar,.skin-night .bar.stuck{display:none}
 /* 開いたときのアニメーション（.intro の間だけ） */
 @keyframes mf-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes mf-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
@@ -286,7 +288,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .backs li.nolink .link-sel{border-color:#f08a24;color:#f08a24}
 .backs .link-sel{max-width:100%;margin-top:4px}
 .sync-warn{width:100%;border:1px solid #f08a24;background:rgba(240,138,36,.92);color:#fff;font:inherit;font-size:13px;font-weight:700;padding:10px 12px;border-radius:12px;cursor:pointer;text-align:left}
-.copy-link{position:fixed;z-index:25;top:calc(env(safe-area-inset-top,0px) + 10px);right:max(12px, calc((100vw - var(--col))/2 + 12px));width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(20,20,20,.55);color:#fff;display:grid;place-items:center;cursor:pointer;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.copy-link{position:fixed;z-index:25;top:calc(env(safe-area-inset-top,0px) + 4px);right:max(12px, calc((100vw - var(--col))/2 + 12px));width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(20,20,20,.55);color:#fff;display:grid;place-items:center;cursor:pointer;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 .hero-back{display:block;font-size:11px;color:rgba(255,255,255,.78);margin-top:2px;font-family:var(--font-num)}
 .hero-back:empty{display:none}
 /* 明細 */
@@ -457,8 +459,8 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
     <p class="hero-date num glass" id="heroDate"></p>
     <div class="hero-nums">
       <div class="glass"><small>Spent this month</small><b class="num" id="heroSpent"></b><span class="hero-back" id="heroBack"></span></div>
-      <div class="glass"><small>Budget left</small><b class="num" id="heroLeft"></b></div>
-      <div class="glass fixed"><small>Fixed subscriptions · monthly</small><b class="num" id="heroFixed"></b></div>
+      <div class="glass"><small>Fixed / month</small><b class="num" id="heroFixed"></b></div>
+      <b id="heroLeft" hidden></b>
     </div>
     <button type="button" class="sync-warn" id="syncWarn" hidden>Sync stopped: the App key does not match. Tap to fix</button>
     <div class="hero-rate glass">
@@ -471,10 +473,10 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
       <p class="num" id="rateTxt"></p>
     </div>
     <button class="pillbtn" type="button" id="nightAdd" hidden>＋ Add</button>
-    <div class="tabs" role="tablist" aria-label="Views">
-      <button type="button" role="tab" id="tabSummary" aria-selected="true" data-tab="summary">Summary</button>
-      <button type="button" role="tab" id="tabDetails" aria-selected="false" data-tab="details">Details</button>
-    </div>
+  </div>
+  <div class="tabs" role="tablist" aria-label="Views">
+    <button type="button" role="tab" id="tabSummary" aria-selected="true" data-tab="summary">Summary</button>
+    <button type="button" role="tab" id="tabDetails" aria-selected="false" data-tab="details">Details</button>
   </div>
 
   <div class="styles" id="styles" aria-label="Font and color style"></div>
