@@ -866,7 +866,7 @@ let WISH = [
 ];
 
 let filter = "All", cardFilter = "all", showAllBacks = false;
-const CAT_ORDER = ["Food","dis","Friends","Gadgets","Clothing","Household","Transport","Cafe","Hobbies","Books","Subscriptions","Other"];
+const CAT_ORDER = ["Food","dis","Friends","Business","Gadgets","Clothing","Household","Transport","Cafe","Hobbies","Books","Subscriptions","Other"];
 const txById = id => TX.find(t=>t.id===id);
 const received = t => BACKS.filter(b=>b.tx===t.id && b.status==="in").reduce((a,b)=>a+b.amt,0);
 const pending  = t => BACKS.filter(b=>b.tx===t.id && b.status==="wait").reduce((a,b)=>a+b.amt,0);
@@ -1424,6 +1424,8 @@ async function visionRaw(file){
   return d.responses?.[0] || {};
 }
 const KEYWORDS = [
+  ["Transport", /LUUP|ループ/i],
+  ["Hobbies", /SPOTIFY|NETFLIX|ＮＥＴＦＬＩＸ|ＳＰＯＴＩＦＹ/i],
   ["Clothing", /パンツ|ズボン|スウェット|クロッグ|スリッポン|スニーカー|靴|シャツ|ジャケット|コート|ニット|ワンピース|スカート|ソックス/],
   ["Books", /テキスト|教科書|問題集|参考書|単行本|Kindle版|検定/],
   ["Gadgets", /電話機|変換器|ケーブル|充電器|イヤホン|ヘッドホン|マウス|キーボード|保護フィルム|HDMI|モバイルバッテリー/],
@@ -2040,6 +2042,10 @@ const runInbox = (async()=>{
         const t = {...act.tx, id:"r"+Date.now()+n, src:["rcp"]};
         if (!CARDS[t.card]) t.card = Object.keys(CARDS).find(k=>k.startsWith("fc")) || "cash";
         TX.push(t); TX.sort((a,b)=>mdNum(b.d)-mdNum(a.d)); n++;
+      }
+      if (act.type==="recat-match" && act.re && CAT_ORDER.includes(act.cat)){
+        const re = new RegExp(act.re, "i");
+        TX.filter(t=>!t.splits && re.test((t.m||"")+" "+(t.freee||""))).forEach(t=>{ t.cat = act.cat; n++; });
       }
       if (act.type==="unlink-payback"){ const b = BACKS.find(x=>x.id===act.back); if (b){ b.tx = ""; n++; } }
       if (act.type==="set-category" && CAT_ORDER.includes(act.cat)){

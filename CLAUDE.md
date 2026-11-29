@@ -17,7 +17,7 @@ CLOUDFLARE_API_TOKEN=proxy-injected CLOUDFLARE_ACCOUNT_ID=e80c241de7cbbcf6fe6048
 
 ## データを直すとき
 `app/inbox.json` の `actions` に1件足してデプロイする。アプリを開いたときに一度だけ実行される。
-使える type：`set-category`（tx, cat）／`unlink-payback`（back）／`remove-tx`（match）／`add-receipt`（tx）／`set-cat-budget`（budgets）
+使える type：`set-category`（tx, cat）／`recat-match`（re, cat：店名の正規表現で一括）／`unlink-payback`（back）／`remove-tx`（match）／`add-receipt`（tx）／`set-cat-budget`（budgets）
 
 ## コードを変えるとき
 - 本番のもとはブランチ `claude/youthful-volta-a2knue`。**作業前に必ず fetch して取り込む**。ほかのセッションの変更を上書きしないため

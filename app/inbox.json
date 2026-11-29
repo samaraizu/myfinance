@@ -111,6 +111,18 @@
       "id": "unlink-rikuoji-2500",
       "type": "unlink-payback",
       "back": "b1795931307612"
+    },
+    {
+      "id": "recat-luup-transport",
+      "type": "recat-match",
+      "re": "LUUP|ループ",
+      "cat": "Transport"
+    },
+    {
+      "id": "recat-spotify-netflix-hobbies",
+      "type": "recat-match",
+      "re": "SPOTIFY|NETFLIX|ＮＥＴＦＬＩＸ|ＳＰＯＴＩＦＹ",
+      "cat": "Hobbies"
     }
   ]
 }
