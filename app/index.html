@@ -275,6 +275,11 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .subs li:last-child{border-bottom:0}
 .subs small{color:var(--muted);font-size:11px;margin-left:4px}
 .subs-foot{font-size:12px;color:var(--muted);margin:10px 0 0}
+.txs-list{list-style:none;margin:6px 0 14px;padding:0;display:grid;gap:6px}
+.txs-list li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:14px}
+.txs-list.free li{border-color:#f08a24}
+.txs-h{font-size:12px;color:var(--muted);margin:4px 0 0}
+#tx li[data-txrow]{cursor:pointer}
 .backs .unlinked{font-weight:700;color:#f08a24;margin-right:6px}
 .backs li.nolink{border-color:#f08a24!important;background:rgba(240,138,36,.12)!important}
 .backs li.nolink .who,.backs li.nolink .right .num{color:#f08a24}
@@ -768,6 +773,19 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
   </form>
 </div>
 
+<div class="sheet" id="txSheet" role="dialog" aria-modal="true" aria-labelledby="txsTitle" hidden>
+  <div class="grip"></div>
+  <button class="sheet-x" type="button" data-close aria-label="Close">&times;</button>
+  <h3 id="txsTitle">Charge</h3>
+  <p class="lead" id="txsInfo"></p>
+  <div class="two" style="margin:4px 0 14px">
+    <button class="btn" type="button" id="txsCash">Cash payback</button>
+    <button class="btn" type="button" id="txsPay">PayPay payback</button>
+  </div>
+  <div id="txsLinked"></div>
+  <div id="txsFree"></div>
+</div>
+
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script>
@@ -993,7 +1011,7 @@ const catSel = (attr, cur) => `<select class="tag-sel" ${attr} aria-label="Chang
     const bk = BACKS.filter(b=>b.tx===t.id);
     const backs = bk.length ? `<div class="splits back">${bk.map(b=>`<div><span>Split · ${esc(b.who)} (${b.method==="cash"?"Cash":"PayPay"})</span><span class="num ${b.status==="in"?"in":"wait"}">${b.status==="in"?"−"+yen(b.amt):"Pending "+yen(b.amt)}</span></div>`).join("")}</div>` : "";
     const amt = r ? `<s>${yen(t.amt)}</s>${yen(t.amt-r)}` : yen(t.amt);
-    return `<li><span class="d num">${t.d}</span><div><div class="m">${esc(t.m)}</div><div class="tags">${tags}</div></div><span class="amt num">${amt}</span>${splits}${backs}</li>`;
+    return `<li data-txrow="${t.id}"><span class="d num">${t.d}</span><div><div class="m">${esc(t.m)}</div><div class="tags">${tags}</div></div><span class="amt num">${amt}</span>${splits}${backs}</li>`;
   }).join("") : `<li class="empty">${TX.length ? "No charges match" : "No charges yet. Card statements will come in here."}</li>`;
   const sum = rows.flatMap(linesOf).filter(l=>filter==="All"||l.cat===filter).reduce((a,l)=>a+l.net,0);
   $("txCount").textContent = `${rows.length} charges · net${filter!=="All"?" ("+filter+")":""}`;
@@ -1101,8 +1119,37 @@ $("tx").addEventListener("change", e=>{
   else t.cat = e.target.value;
   t.catManual = true; t.disDone = true; render(); toast(`Category set to ${e.target.value}`);
 });
+let txsId = "";
+function openTxSheet(id){
+  const t = txById(id); if (!t) return;
+  txsId = id;
+  $("txsTitle").textContent = t.m;
+  $("txsInfo").textContent = `${short(t.card)} · ${t.d} · ${yen(t.amt)}${received(t)?` · ${yen(received(t))} paid back`:""}`;
+  const linked = BACKS.filter(b=>b.tx===id), left = t.amt - received(t) - pending(t);
+  const free = BACKS.filter(b=>!b.tx && b.amt <= left);
+  $("txsLinked").innerHTML = linked.length ? `<p class="txs-h">Linked paybacks</p><ul class="txs-list">${linked.map(b=>`<li><span>${esc(b.who)} · ${b.method==="cash"?"Cash":"PayPay"} · ${yen(b.amt)}</span><button class="btn sm ghost" type="button" data-unlink="${b.id}">Unlink</button></li>`).join("")}</ul>` : "";
+  $("txsFree").innerHTML = free.length ? `<p class="txs-h">Not linked yet · tap to link here</p><ul class="txs-list free">${free.map(b=>`<li><span>${esc(b.who)} · ${b.method==="cash"?"Cash":"PayPay"} · ${yen(b.amt)}</span><button class="btn sm" type="button" data-linkhere="${b.id}">Link</button></li>`).join("")}</ul>` : "";
+  $("menu").hidden = true; $("txSheet").hidden = $("scrim").hidden = false; $("openForm").hidden = true; document.body.style.overflow = "hidden";
+}
+$("tx").addEventListener("click", e=>{
+  if (e.target.closest("select,button,a,input")) return;
+  const li = e.target.closest("[data-txrow]"); if (li) openTxSheet(li.dataset.txrow);
+});
+function backFor(method){
+  const t = txById(txsId); if (!t) return;
+  closeAll(); openSheet(true);
+  $("fCard").innerHTML = cardOptions(t.card); $("fCard").value = t.card; fillTxSelect(); $("fTx").value = t.id;
+  (method==="cash" ? $("mCash") : $("mPay")).checked = true; updatePreview();
+}
+$("txsCash").addEventListener("click", ()=>backFor("cash"));
+$("txsPay").addEventListener("click", ()=>backFor("paypay"));
+$("txSheet").addEventListener("click", e=>{
+  const u = e.target.closest("[data-unlink]"), l = e.target.closest("[data-linkhere]");
+  if (u){ const b = BACKS.find(x=>x.id===u.dataset.unlink); if (b){ b.tx = ""; render(); openTxSheet(txsId); toast(`Unlinked ${b.who} · ${yen(b.amt)}`); } }
+  if (l){ const b = BACKS.find(x=>x.id===l.dataset.linkhere); if (b){ b.tx = txsId; render(); openTxSheet(txsId); toast(`Linked ${b.who} · ${yen(b.amt)}`); } }
+});
 function closeAll(){
-  ["sheet","amexSheet","amzSheet","ppSheet","rcptSheet","setSheet","wishSheet","scrim","menu"].forEach(id=>$(id).hidden=true);
+  ["txSheet","sheet","amexSheet","amzSheet","ppSheet","rcptSheet","setSheet","wishSheet","scrim","menu"].forEach(id=>$(id).hidden=true);
   $("openForm").hidden=false; $("openForm").setAttribute("aria-expanded","false");
   document.body.style.overflow="";
 }
@@ -1128,7 +1175,7 @@ $("openForm").addEventListener("click", ()=>toggleMenu($("menu").hidden));
 $("goBack").addEventListener("click", ()=>openSheet(true));
 $("goAmex").addEventListener("click", ()=>openAmex());
 $("goAmz").addEventListener("click", ()=>openAmz());
-$("goPP").addEventListener("click", ()=>openPP());
+$("goPP").addEventListener("click", ()=>{ toggleMenu(false); $("ppFile").value = ""; $("ppFile").click(); });
 
 // PayPay取り込み：履歴スクショ → 受け取りを読む → 回収待ちと照合 or 新規の割り勘としてカード明細にひもづけ
 let ppRows = [], ppShots = [];
@@ -1244,6 +1291,7 @@ function renderPP(){
 }
 $("ppFile").addEventListener("change", e=>{
   const files = [...e.target.files]; if (!files.length) return;
+  if ($("ppSheet").hidden) openPP();
   readPP(files.map(f=>({name:f.name, url:URL.createObjectURL(f)})), files);
 });
 $("ppSample").addEventListener("click", ()=>readPP([{name:"IMG_2063"}]));
@@ -1323,7 +1371,10 @@ $("amzAdd").addEventListener("click", ()=>{
   closeAll(); render();
   toast(`Split ${pick.length} Amazon charge${pick.length>1?"s":""} into ${pick.reduce((a,o)=>a+o.items.length,0)} items`);
 });
-$("goRcpt").addEventListener("click", ()=>openRcpt());
+$("goRcpt").addEventListener("click", ()=>{
+  if (!visionKey()) return openRcpt();
+  toggleMenu(false); $("rcptLib").value = ""; $("rcptLib").click();
+});
 
 // レシート登録：撮影 or ライブラリ → 読み取り → カード明細と突合 → 保存
 let rcpt = null, rcptMatchTx = null;
@@ -1541,7 +1592,9 @@ $("rAddItem").addEventListener("click", ()=>{
   renderRcptItems(); updateRcpt(); document.querySelector(`[data-rname="${rcpt.items.length-1}"]`)?.focus();
 });
 ["rcptCam","rcptLib"].forEach(id=>$(id).addEventListener("change", e=>{
-  const f = e.target.files[0]; if (f) readRcpt(URL.createObjectURL(f), false, f);
+  const f = e.target.files[0]; if (!f) return;
+  if ($("rcptSheet").hidden){ $("menu").hidden = true; $("rcptSheet").hidden = $("scrim").hidden = false; $("openForm").hidden = true; document.body.style.overflow = "hidden"; }
+  readRcpt(URL.createObjectURL(f), false, f);
 }));
 $("rNoKeyBtn").addEventListener("click", ()=>{ closeAll(); openSettings(); keyNote(); $("sAppKey").focus(); });
 $("rcptSample").addEventListener("click", ()=>readRcpt("", true));
@@ -1698,7 +1751,7 @@ function showTab(tab){
   try { localStorage.setItem("mf-tab", tab); } catch(e){}
 }
 document.querySelector(".tabs").addEventListener("click", e=>{ const b = e.target.closest("[data-tab]"); if (b) showTab(b.dataset.tab); });
-try { const t = localStorage.getItem("mf-tab"); if (t==="details") showTab("details"); } catch(e){}
+showTab("summary");  // 開いたときは常にサマリーから
 $("nightHero").addEventListener("click", e=>{
   const b = e.target.closest("[data-goto]"); if (!b) return;
   $("nightHero").querySelectorAll("[data-goto]").forEach(x=>x.setAttribute("aria-current", String(x===b)));
@@ -1972,6 +2025,7 @@ const runInbox = (async()=>{
         if (!CARDS[t.card]) t.card = Object.keys(CARDS).find(k=>k.startsWith("fc")) || "cash";
         TX.push(t); TX.sort((a,b)=>mdNum(b.d)-mdNum(a.d)); n++;
       }
+      if (act.type==="unlink-payback"){ const b = BACKS.find(x=>x.id===act.back); if (b){ b.tx = ""; n++; } }
       if (act.type==="set-category" && CAT_ORDER.includes(act.cat)){
         const t = TX.find(x=>x.id===act.tx);
         if (t){ if (t.splits) t.splits.forEach(x=>x[1]=act.cat); else t.cat = act.cat; t.catManual = true; t.disDone = true; n++; }
