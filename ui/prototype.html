@@ -269,6 +269,8 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .backs .link-sel{max-width:100%;margin-top:4px}
 .sync-warn{width:100%;border:1px solid #f08a24;background:rgba(240,138,36,.92);color:#fff;font:inherit;font-size:13px;font-weight:700;padding:10px 12px;border-radius:12px;cursor:pointer;text-align:left}
 .copy-link{position:fixed;z-index:25;top:calc(env(safe-area-inset-top,0px) + 10px);right:max(12px, calc((100vw - var(--col))/2 + 12px));width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(20,20,20,.55);color:#fff;display:grid;place-items:center;cursor:pointer;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.hero-back{display:block;font-size:11px;color:rgba(255,255,255,.78);margin-top:2px;font-family:var(--font-num)}
+.hero-back:empty{display:none}
 /* 明細 */
 .match{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
 .match span{font-size:11px;border-radius:0;padding:2px 10px;background:var(--bg);color:var(--muted)}
@@ -433,7 +435,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
   <div class="night-hero" id="nightHero">
     <p class="hero-date num glass" id="heroDate"></p>
     <div class="hero-nums">
-      <div class="glass"><small>Spent this month</small><b class="num" id="heroSpent"></b></div>
+      <div class="glass"><small>Spent this month</small><b class="num" id="heroSpent"></b><span class="hero-back" id="heroBack"></span></div>
       <div class="glass"><small>Budget left</small><b class="num" id="heroLeft"></b></div>
       <div class="glass fixed"><small>Fixed subscriptions · monthly</small><b class="num" id="heroFixed"></b></div>
     </div>
@@ -892,6 +894,7 @@ function render(){
   $("miniFree").textContent = yen(BUDGET - spent);
   COUNT_TOKEN++;  // 数え上げ中に中身が変わったら、最新の金額を優先する
   $("heroSpent").textContent = yen(spent); $("heroLeft").textContent = yen(BUDGET - spent);
+  $("heroBack").textContent = backIn ? `Paybacks −${yen(backIn).replace("-","")}` : "";
   $("heroFixed").textContent = yen(FIXED_SUBS);
   $("perDay").textContent = yen(Math.max(free,0)/daysLeft);
   const pill = $("pacePill");
