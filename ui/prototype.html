@@ -1807,6 +1807,7 @@ async function syncFreee(manual){
     Object.assign(t, {amzOrder:o.id, m:"Amazon", splits:[[title, cat, t.amt]], src:["freee","amz"], st:"fill"}); delete t.cat;
     enriched++;
   }
+  if (added && typeof runInbox==="function") await runInbox();
   const dis = await applyDis();
   TX.sort((a,b)=>mdNum(b.d)-mdNum(a.d));
   FREEE_SYNC = d.fetched_at; render(); freeeNote();
