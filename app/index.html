@@ -273,6 +273,8 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .subs li:last-child{border-bottom:0}
 .subs small{color:var(--muted);font-size:11px;margin-left:4px}
 .subs-foot{font-size:12px;color:var(--muted);margin:10px 0 0}
+.backs .unlinked{font-weight:700;color:var(--ink);margin-right:6px}
+.backs .link-sel{max-width:100%;margin-top:4px}
 /* 明細 */
 .match{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
 .match span{font-size:11px;border-radius:0;padding:2px 10px;background:var(--bg);color:var(--muted)}
@@ -903,11 +905,12 @@ function render(){
   const order = [...BACKS].sort((a,b)=>(a.status==="wait"?0:1)-(b.status==="wait"?0:1));
   const shown = showAllBacks ? order : order.slice(0,3);
   $("backs").innerHTML = shown.length ? shown.map(b=>{
-    const t = txById(b.tx);
+    const t = b.tx ? txById(b.tx) : null;
+    const linkSel = `<select class="tag-sel link-sel" data-link="${b.id}" aria-label="Link to a charge"><option value="">Link to a charge…</option>${TX.filter(x=>x.amt - received(x) - pending(x) >= b.amt).map(x=>`<option value="${x.id}">${x.d} ${esc(x.m)} ${yen(x.amt)}</option>`).join("")}</select>`;
     const mtag = b.method==="cash" ? `<span class="tag">Cash</span>` : `<span class="tag">PayPay${b.via==="shot"?" · screenshot":""}</span>`;
     return `<li class="${b.status==="wait"?"pending":""}">
       <span class="who">${esc(b.who)} ${mtag}</span>
-      <span class="link">${short(t.card)} · ${t.d} ${esc(t.m)}</span>
+      <span class="link">${t ? `${short(t.card)} · ${t.d} ${esc(t.m)}` : `<b class="unlinked">Not linked</b> ${linkSel}`}</span>
       <span class="right"><span class="num">${b.status==="wait"?"Pending ":"+"}${yen(b.amt)}</span>
       ${b.status==="wait"?`<button class="btn sm" type="button" data-receive="${b.id}">Mark received</button>`:`<span class="tag">${b.date}</span>`}</span>
     </li>`}).join("") : `<li class="empty">No paybacks yet</li>`;
@@ -1052,7 +1055,7 @@ function toastAction(msg, label, fn){
 // ボトムシート
 function fillTxSelect(){
   const card = $("fCard").value;
-  $("fTx").innerHTML = TX.filter(t=>t.card===card).map(t=>{
+  $("fTx").innerHTML = `<option value="">Link later (no charge yet)</option>` + TX.filter(t=>t.card===card).map(t=>{
     const left = t.amt - received(t) - pending(t);
     return `<option value="${t.id}">${t.d} ${esc(t.m)} ${yen(t.amt)}${left<t.amt?` (${yen(left)} left)`:""}</option>`}).join("");
   updatePreview();
@@ -1061,11 +1064,17 @@ function updatePreview(){
   const t = txById($("fTx").value), a = Math.round(+$("fAmt").value || 0);
   $("fErr").textContent = "";
   $("fDate").disabled = $("fPending").checked;
+  if (a && !t){ $("fPreview").innerHTML = `Saved without a charge. Pick the charge from Paybacks once it comes in`; return; }
   if (!t || !a){ $("fPreview").textContent = ""; return; }
   $("fPreview").innerHTML = $("fPending").checked
     ? `Adds <b class="num">${yen(a)}</b> to pending. Net spend stays the same until it arrives`
     : `${esc(t.m)} net <b class="num">${yen(t.amt-received(t))}</b> → <b class="num">${yen(t.amt-received(t)-a)}</b>`;
 }
+$("backs").addEventListener("change", e=>{
+  const id = e.target.dataset.link; if (!id || !e.target.value) return;
+  const b = BACKS.find(x=>x.id===id), t = txById(e.target.value); if (!b || !t) return;
+  b.tx = t.id; render(); toast(`Linked to ${t.d} ${t.m}`);
+});
 $("wsClose") && $("wsClose").addEventListener("click", ()=>closeAll());
 $("tx").addEventListener("change", e=>{
   const id = e.target.dataset.txcat; if (!id) return;
@@ -1536,19 +1545,19 @@ $("fCard").addEventListener("change", fillTxSelect);
 $("whoQuick").addEventListener("click", e=>{ const b=e.target.closest("[data-who]"); if(b){ $("fWho").value=b.dataset.who; } });
 $("addForm").addEventListener("submit", e=>{
   e.preventDefault();
-  const who = $("fWho").value.trim(), amt = Math.round(+$("fAmt").value || 0), t = txById($("fTx").value);
-  const left = t.amt - received(t) - pending(t);
+  const who = $("fWho").value.trim(), amt = Math.round(+$("fAmt").value || 0), t = $("fTx").value ? txById($("fTx").value) : null;
+  const left = t ? t.amt - received(t) - pending(t) : Infinity;
   if (amt <= 0) return $("fErr").textContent = "Enter an amount of ¥1 or more";
   if (!who) return $("fErr").textContent = "Enter who paid you back";
   if (amt > left) return $("fErr").textContent = `Only ${yen(left)} of this charge is left to split`;
   const [ , mm, dd] = $("fDate").value.split("-");
   const pend = $("fPending").checked;
-  BACKS.push({id:"b"+Date.now(), tx:t.id, who, amt,
+  BACKS.push({id:"b"+Date.now(), tx:t ? t.id : "", who, amt,
     method: document.querySelector('input[name="method"]:checked').value,
     status: pend ? "wait" : "in", date: pend ? "" : `${+mm}/${+dd}`, via:"app"});
   $("addForm").reset(); $("fDate").value = TODAY_ISO;
   closeAll(); render();
-  toast(`Saved ${yen(amt)} from ${who}${pend?" as pending":""}`);
+  toast(`Saved ${yen(amt)} from ${who}${pend?" as pending":""}${t?"":" · link it to a charge later"}`);
 });
 
 $("filters").addEventListener("change", e=>{ filter = e.target.value; render(); });
@@ -1651,7 +1660,7 @@ $("sClear").addEventListener("click", ()=>{
   // サンプルだけ消して、自分で登録したレシート・割り勘・欲しいものは残す
   TX = TX.filter(t=>!SAMPLE_IDS.has(t.id));
   const txIds = new Set(TX.map(t=>t.id));
-  BACKS = BACKS.filter(b=>!SAMPLE_IDS.has(b.id) && txIds.has(b.tx));
+  BACKS = BACKS.filter(b=>!SAMPLE_IDS.has(b.id) && (!b.tx || txIds.has(b.tx)));
   WISH = WISH.filter(w=>!SAMPLE_IDS.has(w.id));
   SAMPLE = false; filter = "All"; cardFilter = "all";
   closeAll(); render();
@@ -1867,7 +1876,7 @@ const runInbox = (async()=>{
       if (act.type==="remove-tx" && act.match){
         const m = act.match, before = TX.length;
         TX = TX.filter(t=>!(t.id.startsWith("r") && t.d===m.d && t.amt===m.amt && (!m.card || t.card===m.card)));
-        BACKS = BACKS.filter(b=>TX.some(t=>t.id===b.tx)); n += before - TX.length;
+        BACKS = BACKS.filter(b=>!b.tx || TX.some(t=>t.id===b.tx)); n += before - TX.length;
       }
       if (act.type==="add-receipt" && act.tx && !TX.some(t=>t.m===act.tx.m && t.d===act.tx.d && t.amt===act.tx.amt)){
         const t = {...act.tx, id:"r"+Date.now()+n, src:["rcp"]};
@@ -1891,7 +1900,7 @@ const runInbox = (async()=>{
         const before = TX.length + BACKS.length + WISH.length;
         TX = TX.filter(t=>!SAMPLE_IDS.has(t.id));
         const txIds = new Set(TX.map(t=>t.id));
-        BACKS = BACKS.filter(b=>!SAMPLE_IDS.has(b.id) && txIds.has(b.tx));
+        BACKS = BACKS.filter(b=>!SAMPLE_IDS.has(b.id) && (!b.tx || txIds.has(b.tx)));
         WISH = WISH.filter(w=>!SAMPLE_IDS.has(w.id));
         SAMPLE = false; filter = "All"; cardFilter = "all";
         n += before - (TX.length + BACKS.length + WISH.length);
