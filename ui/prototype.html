@@ -599,7 +599,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 <div class="sheet" id="setSheet" role="dialog" aria-modal="true" aria-labelledby="setTitle" hidden>
   <div class="grip"></div>
   <h3 id="setTitle">Budget and data</h3>
-  <p class="lead">Everything is saved on this phone only. Nothing is sent anywhere.</p>
+  <p class="lead">Saved on this phone and synced to your Cloudflare with the App key.</p>
   <form id="setForm" novalidate style="display:grid;gap:14px">
     <label class="field">Monthly budget (¥)<input class="amt-in" type="number" id="sBudget" inputmode="numeric" min="1000" step="1000"></label>
     <div class="err" id="sErr" role="alert"></div>
@@ -608,7 +608,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
     <button class="btn" type="submit">Save budget</button>
   </form>
   <form id="keyForm" novalidate style="display:grid;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)">
-    <label class="field">Google Cloud Vision API key<input type="password" id="sAppKey" autocomplete="off" placeholder="The same key Smart Ledger uses"></label>
+    <label class="field">Google Cloud Vision API key<input type="password" id="sAppKey" autocomplete="off" placeholder="Your Google Cloud Vision API key"></label>
     <p class="lead" style="margin:0" id="sKeyNote"></p>
     <button class="btn ghost" type="submit">Save key on this phone</button>
   </form>
