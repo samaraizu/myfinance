@@ -273,7 +273,10 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .subs li:last-child{border-bottom:0}
 .subs small{color:var(--muted);font-size:11px;margin-left:4px}
 .subs-foot{font-size:12px;color:var(--muted);margin:10px 0 0}
-.backs .unlinked{font-weight:700;color:var(--ink);margin-right:6px}
+.backs .unlinked{font-weight:700;color:#f08a24;margin-right:6px}
+.backs li.nolink{border-color:#f08a24!important;background:rgba(240,138,36,.12)!important}
+.backs li.nolink .who,.backs li.nolink .right .num{color:#f08a24}
+.backs li.nolink .link-sel{border-color:#f08a24;color:#f08a24}
 .backs .link-sel{max-width:100%;margin-top:4px}
 /* 明細 */
 .match{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
@@ -908,7 +911,7 @@ function render(){
     const t = b.tx ? txById(b.tx) : null;
     const linkSel = `<select class="tag-sel link-sel" data-link="${b.id}" aria-label="Link to a charge"><option value="">Link to a charge…</option>${TX.filter(x=>x.amt - received(x) - pending(x) >= b.amt).map(x=>`<option value="${x.id}">${x.d} ${esc(x.m)} ${yen(x.amt)}</option>`).join("")}</select>`;
     const mtag = b.method==="cash" ? `<span class="tag">Cash</span>` : `<span class="tag">PayPay${b.via==="shot"?" · screenshot":""}</span>`;
-    return `<li class="${b.status==="wait"?"pending":""}">
+    return `<li class="${b.status==="wait"?"pending":""} ${t?"":"nolink"}">
       <span class="who">${esc(b.who)} ${mtag}</span>
       <span class="link">${t ? `${short(t.card)} · ${t.d} ${esc(t.m)}` : `<b class="unlinked">Not linked</b> ${linkSel}`}</span>
       <span class="right"><span class="num">${b.status==="wait"?"Pending ":"+"}${yen(b.amt)}</span>
