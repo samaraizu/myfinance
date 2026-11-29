@@ -16,12 +16,14 @@
     }
     * { box-sizing: border-box; }
     body {
-      margin: 0; padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
+      margin: 0; padding: 0 16px calc(24px + env(safe-area-inset-bottom));
       background: var(--bg); color: var(--ink);
       font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
       font-size: 15px; line-height: 1.5;
     }
-    .month { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 16px; }
+    /* ファーストビューの上ずらし量（変更はここだけ） */
+    :root { --lift: 2cm; }
+    .month { background: var(--card); border-radius: 16px; padding: 16px; margin: calc(16px - var(--lift)) 0 16px; }
     .month small { color: var(--sub); display: block; }
     .month strong { font-size: 32px; font-variant-numeric: tabular-nums; letter-spacing: -0.5px; }
     .pickers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
