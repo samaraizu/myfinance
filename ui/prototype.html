@@ -922,7 +922,9 @@ function render(){
   $("bIn").textContent = yen(backIn);
   $("bWait").textContent = yen(backWait);
   $("bSplit").textContent = `Cash ${yen(cashIn)} · PayPay ${yen(backIn-cashIn)}`;
-  const order = [...BACKS].sort((a,b)=>(a.status==="wait"?0:1)-(b.status==="wait"?0:1));
+  // 新しい順（受け取った日 → 登録した順）。まだ受け取っていないものは一番上
+  const bKey = b => b.date ? mdNum(b.date) : 1e9, bId = b => +String(b.id).replace(/\D/g,"").slice(0,13) || 0;
+  const order = [...BACKS].sort((a,b)=>(bKey(b)-bKey(a)) || (bId(b)-bId(a)));
   const shown = showAllBacks ? order : order.slice(0,3);
   $("backs").innerHTML = shown.length ? shown.map(b=>{
     const t = b.tx ? txById(b.tx) : null;
