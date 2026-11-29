@@ -1285,15 +1285,15 @@ function parseReceiptText(raw){
   // 合計: ラベルと金額が同じ行、または次の行にあるパターン
   let total = 0;
   const LABELS = ["合計","お支払金額","お支払い金額","お支払額","ご請求額","領収金額","お買上計","お買上げ計","お会計"];
+  const amtIn = l => { const m = (l||"").replace(/\d{1,2}:\d{2}/g,"").match(/¥\s*([\d,]{2,})|([\d,]{2,})\s*円/) || (l||"").replace(/\d{1,2}:\d{2}/g,"").match(/^\(?\s*([\d,]{2,})\s*\)?$/); return m ? num(m[1]||m[2]) : 0; };
   for (const label of LABELS){
-    const i = lines.findIndex(l=>l.replace(/\s/g,"").includes(label) && !/小計/.test(l));
+    const i = lines.findIndex(l=>l.replace(/\s/g,"").includes(label) && !/小計|券|対象/.test(l));
     if (i < 0) continue;
-    const same = lines[i].match(/¥?\s*([\d,]{2,})\s*円?\s*$/);
-    const next = (lines[i+1]||"").match(/^¥?\s*([\d,]{2,})\s*円?/);
-    total = num((same||next||[])[1]); if (total) break;
+    total = amtIn(lines[i].slice(lines[i].indexOf(label[0]))) || amtIn(lines[i+1]) || amtIn(lines[i-1]);
+    if (total) break;
   }
   if (!total){
-    const amounts = [...flat.matchAll(/¥\s*([\d,]+)|([\d,]+)\s*円/g)].map(m=>num(m[1]||m[2])).filter(n=>n>0 && n<10000000);
+    const amounts = [...flat.replace(/\d{1,2}:\d{2}/g,"").matchAll(/¥\s*([\d,]+)|([\d,]+)\s*円/g)].map(m=>num(m[1]||m[2])).filter(n=>n>0 && n<10000000);
     total = amounts.length ? Math.max(...amounts) : 0;
   }
   // 日付
@@ -1301,13 +1301,14 @@ function parseReceiptText(raw){
   const dm = flat.match(/(20\d{2})\s*[年\/\.\-]\s*(\d{1,2})\s*[月\/\.\-]\s*(\d{1,2})/) || flat.match(/(?:^|\D)(\d{2})\/(\d{1,2})\/(\d{1,2})(?:\D|$)/);
   if (dm){ const y = dm[1].length===2 ? 2000+ +dm[1] : +dm[1]; date = `${y}-${String(+dm[2]).padStart(2,"0")}-${String(+dm[3]).padStart(2,"0")}`; }
   // 店名: 既知の店名、なければ数字や記号だけでない最初の行
-  const KNOWN = ["セブン-イレブン","セブンイレブン","ファミリーマート","ローソン","ミニストップ","イオン","ライフ","成城石井","西友","まいばすけっと","スターバックス","ドトール","マクドナルド","ユニクロ","無印良品","ダイソー","ビックカメラ","ヨドバシカメラ","マツモトキヨシ","ウエルシア","ドン・キホーテ","ニトリ","ハンズ","ロフト","紀伊國屋書店","ENEOS"];
-  const store = KNOWN.find(k=>flat.includes(k)) || lines.find(l=>!/^[\d\s¥,\-\/:.()*#]+$/.test(l) && l.length>=2 && !/領収|レシート|RECEIPT|TEL|電話|〒|登録番号/i.test(l)) || "";
+  const KNOWN = ["オオゼキ","マルエツ","サミット","ピーコック","東急ストア","OKストア","オーケー","ナチュラルローソン","セブン-イレブン","セブンイレブン","ファミリーマート","ローソン","ミニストップ","イオン","ライフ","成城石井","西友","まいばすけっと","スターバックス","ドトール","マクドナルド","ユニクロ","無印良品","ダイソー","ビックカメラ","ヨドバシカメラ","マツモトキヨシ","ウエルシア","ドン・キホーテ","ニトリ","ハンズ","ロフト","紀伊國屋書店","ENEOS"];
+  const corp = (flat.match(/株式会社\s*([^\s\d]{2,12})/) || flat.match(/([^\s\d]{2,12})\s*株式会社/) || [])[1];
+  const store = KNOWN.find(k=>flat.includes(k)) || corp || lines.find(l=>/[^\s]{2,}店$/.test(l) && !/領収|TEL/.test(l)) || lines.find(l=>!/^[\d\s¥,\-\/:.()*#]+$/.test(l) && l.length>=2 && !/領収|レシート|RECEIPT|TEL|電話|〒|登録番号/i.test(l)) || "";
   // 支払い方法とカード下4桁
   const last4 = (flat.match(/(?:\*{2,}|X{2,}|x{2,}|●{2,})[\s\-]*(\d{4})/) || [])[1] || "";
   const payment = /クレジット|カード|VISA|JCB|AMEX|アメックス|Master|DINERS/i.test(flat) || last4 ? "card" : (/現金|お預り|お預かり|お釣/.test(flat) ? "cash" : "unknown");
   // 品目: 「名前 … 金額」の行を合計の行より前から拾う
-  const stop = lines.findIndex(l=>/小計|合計|お会計/.test(l));
+  const stop = lines.findIndex(l=>/小計|合計|お会計/.test(l) && !/券/.test(l));
   const SKIP = /小計|合計|税|お預|釣|ポイント|点数|^\d+点|値引|割引|クーポン|TEL|登録番号|No\.|レジ|担当/;
   const store_cat = guessCat(store, "Food");
   const items = [];
@@ -1320,7 +1321,7 @@ function parseReceiptText(raw){
     const m = l.match(/^(.*?[^\d\s¥,].*?)\s+¥?\s*([\d,]{2,})\s*円?\s*(?:※|軽|\*|外|内|[A-Z])?$/);
     if (!m || SKIP.test(l)) continue;
     const amt = num(m[2]); if (!amt || (total && amt>total)) continue;
-    const name = m[1].replace(/^[\d\s*#]+/,"").trim(); if (!name) continue;
+    const name = m[1].replace(/^[\d\s*#ｿソ]+[#＃]?\s*\d*\s*/,"").trim(); if (!name || /^[%％\s\d.,\-*#()]+$/.test(name)) continue;
     items.push({name, amount:amt, category:guessCat(name, store_cat)});
   }
   const sum = items.reduce((a,i)=>a+i.amount,0);
@@ -1332,7 +1333,8 @@ function parseReceiptText(raw){
 function payFrom(d){
   if (d.payment === "cash") return "cash";
   const hit = Object.entries(CARDS).find(([k,c])=>k!=="cash" && d.card_last4 && c.label.endsWith(d.card_last4));
-  return hit ? hit[0] : (d.payment === "card" ? "main" : "cash");
+  const fc = CARDS.fc2407077 ? "fc2407077" : (Object.keys(CARDS).find(k=>k.startsWith("fc")) || "main");
+  return hit ? hit[0] : (d.payment === "card" ? fc : "cash");
 }
 async function readRcpt(url, sample, file){
   rcptStep("reading");
@@ -1841,6 +1843,16 @@ const runInbox = (async()=>{
       if (!act.id || seen.includes(act.id)) continue;
       seen.push(act.id);
       if (act.type==="remove-sample-wish"){ const before = WISH.length; WISH = WISH.filter(w=>!SAMPLE_IDS.has(w.id)); n += before - WISH.length; }
+      if (act.type==="remove-tx" && act.match){
+        const m = act.match, before = TX.length;
+        TX = TX.filter(t=>!(t.id.startsWith("r") && t.d===m.d && t.amt===m.amt && (!m.card || t.card===m.card)));
+        BACKS = BACKS.filter(b=>TX.some(t=>t.id===b.tx)); n += before - TX.length;
+      }
+      if (act.type==="add-receipt" && act.tx && !TX.some(t=>t.m===act.tx.m && t.d===act.tx.d && t.amt===act.tx.amt)){
+        const t = {...act.tx, id:"r"+Date.now()+n, src:["rcp"]};
+        if (!CARDS[t.card]) t.card = Object.keys(CARDS).find(k=>k.startsWith("fc")) || "cash";
+        TX.push(t); TX.sort((a,b)=>mdNum(b.d)-mdNum(a.d)); n++;
+      }
       if (act.type==="set-category" && CAT_ORDER.includes(act.cat)){
         const t = TX.find(x=>x.id===act.tx);
         if (t){ if (t.splits) t.splits.forEach(x=>x[1]=act.cat); else t.cat = act.cat; t.catManual = true; t.disDone = true; n++; }

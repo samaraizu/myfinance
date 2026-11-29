@@ -58,6 +58,48 @@
       "type": "set-category",
       "tx": "f2552712221",
       "cat": "dis"
+    },
+    {
+      "id": "fix-oozeki-1128-remove",
+      "type": "remove-tx",
+      "match": {
+        "d": "11/28",
+        "amt": 52,
+        "card": "cash"
+      }
+    },
+    {
+      "id": "fix-oozeki-1128-add",
+      "type": "add-receipt",
+      "tx": {
+        "d": "11/28",
+        "card": "fc2407077",
+        "m": "オオゼキ 目黒不動前店",
+        "amt": 482,
+        "st": "fill",
+        "splits": [
+          [
+            "サラダ菜",
+            "Food",
+            199
+          ],
+          [
+            "Mクリイリアズキ",
+            "Food",
+            149
+          ],
+          [
+            "サクサクムラサキイモケンピ",
+            "Food",
+            99
+          ],
+          [
+            "Tax and adjustments",
+            "Other",
+            35
+          ]
+        ]
+      }
     }
   ]
 }
