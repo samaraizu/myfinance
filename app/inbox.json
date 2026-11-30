@@ -123,6 +123,12 @@
       "type": "recat-match",
       "re": "SPOTIFY|NETFLIX|ＮＥＴＦＬＩＸ|ＳＰＯＴＩＦＹ",
       "cat": "Hobbies"
+    },
+    {
+      "id": "recat-claude-slack-freee-business",
+      "type": "recat-match",
+      "re": "ANTHROPIC|CLAUDE|ＡＮＴＨＲＯＰＩＣ|SLACK|ＳＬＡＣＫ|freee|ｆｒｅｅｅ|フリー株式会社|フリー（株）",
+      "cat": "Business"
     }
   ]
 }
