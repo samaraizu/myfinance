@@ -94,6 +94,54 @@ function getMonthTotal_(ss, baseDate) {
   }, 0);
 }
 
+function toDate_(v) {
+  if (v instanceof Date) return v;
+  const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(String(v));
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+}
+
+/** データのある月（新しい順、当月は必ず含む）。値は 'yyyy-MM'。 */
+function getMonthList_(ss) {
+  const set = {};
+  const key = (d) => `${d.getFullYear()}-${('0' + (d.getMonth() + 1)).slice(-2)}`;
+  set[key(new Date())] = true;
+  const sheet = getSheet_(ss, SHEET.RECEIPTS);
+  const last = sheet.getLastRow();
+  if (last >= 2) {
+    sheet.getRange(2, 2, last - 1, 1).getValues().forEach(([v]) => {
+      const d = toDate_(v);
+      if (d) set[key(d)] = true;
+    });
+  }
+  return Object.keys(set).sort().reverse();
+}
+
+/** 指定月（'yyyy-MM'）のサマリー：合計・レシート件数・カテゴリ上位。 */
+function getMonthSummary_(ss, ym) {
+  const [y, m] = ym.split('-').map(Number);
+  const start = new Date(y, m - 1, 1);
+  const end = new Date(y, m, 1);
+  const inMonth = (v) => { const d = toDate_(v); return !!d && d >= start && d < end; };
+  let total = 0;
+  let count = 0;
+  const rs = getSheet_(ss, SHEET.RECEIPTS);
+  if (rs.getLastRow() >= 2) {
+    rs.getRange(2, 2, rs.getLastRow() - 1, 3).getValues().forEach(([d, , t]) => {
+      if (inMonth(d)) { total += Number(t) || 0; count++; }
+    });
+  }
+  const byCat = {};
+  const is = getSheet_(ss, SHEET.ITEMS);
+  if (is.getLastRow() >= 2) {
+    is.getRange(2, 1, is.getLastRow() - 1, 8).getValues().forEach((r) => {
+      if (inMonth(r[0])) byCat[r[4] || '未分類'] = (byCat[r[4] || '未分類'] || 0) + (Number(r[7]) || 0);
+    });
+  }
+  const categories = Object.keys(byCat).map((k) => ({ name: k, amount: byCat[k] }))
+    .sort((a, b) => b.amount - a.amount).slice(0, 5);
+  return { month: ym, total, count, categories };
+}
+
 function log_(level, file, message) {
   try {
     const ss = openSpreadsheet_();

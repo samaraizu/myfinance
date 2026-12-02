@@ -25,6 +25,11 @@
     :root { --lift: 2cm; }
     .month { background: var(--card); border-radius: 16px; padding: 16px; margin: calc(16px - var(--lift)) 0 16px; }
     .month small { color: var(--sub); display: block; }
+    .mhead { display: flex; justify-content: space-between; align-items: center; }
+    #monthSel { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font-size: 15px; padding: 6px 10px; }
+    #cats { margin-top: 10px; }
+    .crow { display: flex; justify-content: space-between; font-size: 13px; padding: 3px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+    .crow span:first-child { color: var(--sub); }
     .month strong { font-size: 32px; font-variant-numeric: tabular-nums; letter-spacing: -0.5px; }
     .pickers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .pick {
@@ -62,8 +67,13 @@
 </head>
 <body>
   <div class="month">
-    <small id="monthLabel">今月の支出</small>
+    <div class="mhead">
+      <small id="monthLabel">今月の支出</small>
+      <select id="monthSel" aria-label="月を選ぶ"></select>
+    </div>
     <strong id="monthTotal">—</strong>
+    <small id="monthCount"></small>
+    <div id="cats"></div>
   </div>
 
   <div class="pickers">
@@ -88,9 +98,25 @@
     const $ = (id) => document.getElementById(id);
     let queue = [];
 
-    $('monthLabel').textContent = `${new Date().getMonth() + 1}月の支出`;
+    const monthName = (ym) => `${Number(ym.slice(5))}月`;
 
-    function setMonthTotal(n) { $('monthTotal').textContent = yen(n); }
+    function renderSummary(data) {
+      const s = data.summary;
+      $('monthSel').innerHTML = data.months.map((m) => `<option value="${m}"${m === s.month ? ' selected' : ''}>${m.slice(0, 4)}年${monthName(m)}</option>`).join('');
+      $('monthLabel').textContent = `${monthName(s.month)}の支出`;
+      $('monthTotal').textContent = yen(s.total);
+      $('monthCount').textContent = `${s.count}件のレシート`;
+      $('cats').innerHTML = s.categories.map((c) => `<div class="crow"><span>${esc(c.name)}</span><span>${yen(c.amount)}</span></div>`).join('');
+      $('sheetLink').href = data.spreadsheetUrl;
+      $('sheetLink').hidden = false;
+    }
+    function loadSummary(ym) {
+      google.script.run
+        .withSuccessHandler(renderSummary)
+        .withFailureHandler((e) => setStatus(e.message, true))
+        .getSummary(ym);
+    }
+    $('monthSel').addEventListener('change', (e) => loadSummary(e.target.value));
     function setStatus(text, isError) {
       $('status').textContent = text;
       $('status').className = 'status' + (isError ? ' err' : '');
@@ -99,14 +125,7 @@
       return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
-    google.script.run
-      .withSuccessHandler((s) => {
-        setMonthTotal(s.monthTotal);
-        $('sheetLink').href = s.spreadsheetUrl;
-        $('sheetLink').hidden = false;
-      })
-      .withFailureHandler((e) => setStatus(e.message, true))
-      .getSummary();
+    loadSummary();
 
     // 送信量を抑えるため長辺 MAX_EDGE px の JPEG に縮小。読めない形式はそのまま送る
     function prepare(file) {
@@ -168,13 +187,13 @@
       for (let i = 0; i < items.length; i++) {
         setStatus(items.length > 1 ? `読み取り中… ${i + 1} / ${items.length}` : '読み取り中…（10〜30秒）');
         const res = await upload(items[i]);
-        if (res.monthTotal != null) setMonthTotal(res.monthTotal);
         summary[res.status in summary ? res.status : 'error']++;
         $('results').insertAdjacentHTML('afterbegin', card(res, items[i]));
       }
       $('preview').style.display = 'none';
       $('preview').innerHTML = '';
       $('send').textContent = '送信して読み取る';
+      loadSummary($('monthSel').value);
       setStatus(items.length > 1
         ? `完了：記録 ${summary.ok}件` + (summary.queued ? `／後で自動記録 ${summary.queued}件` : '') + (summary.duplicate ? `／重複でスキップ ${summary.duplicate}件` : '') + (summary.error ? `／失敗 ${summary.error}件` : '')
         : summary.ok ? '記録しました' : '', summary.error > 0 && summary.ok + summary.queued + summary.duplicate === 0);
