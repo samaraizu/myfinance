@@ -9,14 +9,16 @@ function doGet() {
     .addMetaTag('mobile-web-app-capable', 'yes');
 }
 
-/** 当月合計など、画面初期表示用のサマリー。 */
-function getSummary() {
+/** 月ごとのサマリー（画面初期表示・月切替用）。ym は 'yyyy-MM'、省略時は当月。 */
+function getSummary(ym) {
   // 初回は【POS】シート作成・移行が走るので、自動処理と同時に走らないようロックを取る
   const lock = LockService.getScriptLock();
   const locked = lock.tryLock(60 * 1000);
   try {
     const ss = openSpreadsheet_();
-    return { monthTotal: getMonthTotal_(ss), spreadsheetUrl: ss.getUrl() };
+    const months = getMonthList_(ss);
+    const sel = ym && months.includes(ym) ? ym : months[0];
+    return { months, summary: getMonthSummary_(ss, sel), spreadsheetUrl: ss.getUrl() };
   } finally {
     if (locked) lock.releaseLock();
   }
