@@ -137,7 +137,14 @@ function getMonthSummary_(ss, ym) {
       if (inMonth(r[0])) byCat[r[4] || '未分類'] = (byCat[r[4] || '未分類'] || 0) + (Number(r[7]) || 0);
     });
   }
-  const categories = Object.keys(byCat).map((k) => ({ name: k, amount: byCat[k] }))
+  const budget = {};
+  const cs = getSheet_(ss, SHEET.CATEGORIES);
+  if (cs.getLastRow() >= 2) {
+    cs.getRange(2, 1, cs.getLastRow() - 1, 2).getValues().forEach(([n, b]) => {
+      if (Number(b) > 0) budget[String(n).trim()] = Number(b);
+    });
+  }
+  const categories = Object.keys(byCat).map((k) => ({ name: k, amount: byCat[k], budget: budget[k] || 0 }))
     .sort((a, b) => b.amount - a.amount).slice(0, 5);
   return { month: ym, total, count, categories };
 }
