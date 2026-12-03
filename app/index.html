@@ -1242,7 +1242,7 @@ function guessTx(r){
   const words = (r.msg||"").toUpperCase().split(/\s+/).filter(w=>w.length>2);
   const byMsg = words.length && TX.find(t=>words.some(w=>t.m.replace(/[^A-Z]/g,"").includes(w.replace(/[^A-Z]/g,""))));
   const near = TX.filter(t=>t.amt>=r.amt && mdNum(t.d)<=mdNum(r.d)).sort((a,b)=>mdNum(b.d)-mdNum(a.d) || a.amt-b.amt)[0];
-  return (byMsg || near || TX.find(t=>t.amt > r.amt) || TX[0]).id;
+  return (byMsg || near || TX.find(t=>t.amt > r.amt) || TX[0] || {}).id || "";
 }
 // PayPay取引履歴スクショの読み取り結果（Vision）→ 受け取り(in)/送る(out)の行。
 // 行ごとに「〇〇さんから受け取る / 〇〇さんに送る」「日時」「金額」が並ぶので、位置で組み合わせる
@@ -1320,9 +1320,9 @@ function renderPP(){
   $("ppRows").innerHTML = ppRows.map(r=>{
     const t = r.back ? txById(r.back.tx) : null;
     const body = r.st==="settle" ? `<div class="mt">Settles pending payback · <b>${short(t.card)} · ${t.d} ${esc(t.m)}</b></div>`
-      : r.st==="new" ? `<div class="mt">${r.msg?`“${r.msg}” · `:""}Pick the charge it splits</div>
+      : r.st==="new" ? `<div class="mt">${r.msg?`“${r.msg}” · `:""}Pick the charge it splits, or leave it unlinked</div>
           <select data-ptx="${r.i}" aria-label="Charge for ${r.who}" style="font:inherit;font-size:13px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:0;min-height:40px;padding:0 8px;min-width:0">
-          ${TX.map(x=>`<option value="${x.id}" ${x.id===r.tx?"selected":""}>${short(x.card)} · ${x.d} ${esc(x.m)} ${yen(x.amt)}</option>`).join("")}</select>`
+          <option value="" ${!r.tx?"selected":""}>Not linked yet</option>${TX.map(x=>`<option value="${x.id}" ${x.id===r.tx?"selected":""}>${short(x.card)} · ${x.d} ${esc(x.m)} ${yen(x.amt)}</option>`).join("")}</select>`
       : r.st==="sent" ? `<div class="mt">Payment you made · logged as spending</div>
           <select data-pcat="${r.i}" aria-label="Category for ${r.who}" style="font:inherit;font-size:13px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:0;min-height:40px;padding:0 8px;min-width:0">
           ${CAT_ORDER.filter(c=>c!=="Subscriptions").map(c=>`<option value="${c}" ${c===r.cat?"selected":""}>${c}</option>`).join("")}</select>`
