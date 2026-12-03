@@ -296,6 +296,10 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 section.card.swipe-l{animation:mf-swl .25s ease-out}
 section.card.swipe-r{animation:mf-swr .25s ease-out}
 @media (prefers-reduced-motion:reduce){section.card.swipe-l,section.card.swipe-r{animation:none}}
+.hero-date{position:relative;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.hero-date .caret{font-size:11px;opacity:.8}
+.hero-date.past{background:rgba(240,138,36,.85)!important;border-color:#f08a24!important}
+.hero-date select{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;font-size:16px}
 /* 明細 */
 .match{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
 .match span{font-size:11px;border-radius:0;padding:2px 10px;background:var(--bg);color:var(--muted)}
@@ -461,9 +465,9 @@ section.card.swipe-r{animation:mf-swr .25s ease-out}
   </header>
 
   <div class="night-hero" id="nightHero">
-    <p class="hero-date num glass" id="heroDate"></p>
+    <label class="hero-date num glass" id="heroDate"><span id="heroDateTxt"></span> <span class="caret" aria-hidden="true">▾</span><select id="monthSel" aria-label="Choose month"></select></label>
     <div class="hero-nums">
-      <div class="glass"><small>Spent this month</small><b class="num" id="heroSpent"></b><span class="hero-back" id="heroBack"></span></div>
+      <div class="glass"><small id="heroSpentLbl">Spent this month</small><b class="num" id="heroSpent"></b><span class="hero-back" id="heroBack"></span></div>
       <div class="glass"><small>Fixed / month</small><b class="num" id="heroFixed"></b></div>
       <b id="heroLeft" hidden></b>
     </div>
@@ -810,6 +814,7 @@ section.card.swipe-r{animation:mf-swr .25s ease-out}
 })();
 const TODAY = new Date();
 const DAY = TODAY.getDate(), DAYS = new Date(TODAY.getFullYear(), TODAY.getMonth()+1, 0).getDate();
+const DAY_NOW = DAY, DAYS_NOW = DAYS;
 const TODAY_MD = `${TODAY.getMonth()+1}/${DAY}`;
 const TODAY_ISO = `${TODAY.getFullYear()}-${String(TODAY.getMonth()+1).padStart(2,"0")}-${String(DAY).padStart(2,"0")}`;
 const FIXED_SUBS = 300000;  // サブスクで毎月固定で発生する額（表示のみ。予算の計算には入れない）
@@ -902,7 +907,34 @@ const cardOptions = sel => cardChoices().map(([k,c])=>`<option value="${k}" ${k=
 // Subscriptions は月の予算から外して、別の欄で見る
 const OFF_BUDGET = ["Subscriptions","Business"];  // 月の予算に数えないカテゴリ（Subscriptions 欄で見る）
 const subAmt = t => t.splits ? t.splits.filter(x=>OFF_BUDGET.includes(x[1])).reduce((a,x)=>a+x[2],0) : (OFF_BUDGET.includes(t.cat) ? t.amt : 0);
+// 月の切り替え: 表示する月（YYYY-MM）。開いたときは今月
+const ymOf = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`;
+const NOW_YM = ymOf(TODAY);
+let VIEW_YM = NOW_YM;
+const mdYM = md => { const m = +String(md).split("/")[0]; if (!m) return NOW_YM; const y = m > TODAY.getMonth()+1 ? TODAY.getFullYear()-1 : TODAY.getFullYear(); return `${y}-${String(m).padStart(2,"0")}`; };
+const txYM = t => t.iso ? t.iso.slice(0,7) : mdYM(t.d);
+const backYM = b => { if (b.date) return mdYM(b.date); const t = b.tx && TX_ALL().find(x=>x.id===b.tx); return t ? txYM(t) : NOW_YM; };
+let _txAll = null; const TX_ALL = () => _txAll || TX;
+const monthName = ym => new Date(+ym.slice(0,4), +ym.slice(5,7)-1, 1).toLocaleString("en-US",{month:"long"});
 function render(){
+  const allTX = TX, allBACKS = BACKS; _txAll = allTX;
+  TX = allTX.filter(t=>txYM(t)===VIEW_YM); BACKS = allBACKS.filter(b=>backYM(b)===VIEW_YM);
+  try { renderView(); } finally { TX = allTX; BACKS = allBACKS; _txAll = null; }
+  renderMonthPicker();
+  save();
+}
+function renderMonthPicker(){
+  const yms = [...new Set([NOW_YM, ...TX.map(txYM)])].sort().reverse();
+  $("monthSel").innerHTML = yms.map(ym=>`<option value="${ym}" ${ym===VIEW_YM?"selected":""}>${ym.replace("-",".")} ${monthName(ym)}${ym===NOW_YM?" (this month)":""}</option>`).join("");
+  $("heroDateTxt").textContent = VIEW_YM===NOW_YM
+    ? `${TODAY.getFullYear()}.${String(TODAY.getMonth()+1).padStart(2,"0")}.${String(TODAY.getDate()).padStart(2,"0")} ${TODAY.toLocaleDateString("en-US",{weekday:"short"})}`
+    : `${VIEW_YM.replace("-",".")} ${monthName(VIEW_YM)}`;
+  $("heroDate").classList.toggle("past", VIEW_YM!==NOW_YM);
+  $("heroSpentLbl").textContent = VIEW_YM===NOW_YM ? "Spent this month" : `Spent in ${monthName(VIEW_YM).slice(0,3)}`;
+}
+function renderView(){
+  const isNow = VIEW_YM===NOW_YM, vDays = new Date(+VIEW_YM.slice(0,4), +VIEW_YM.slice(5,7), 0).getDate();
+  const DAYS = isNow ? DAYS_NOW : vDays, DAY = isNow ? DAY_NOW : vDays;
   const cardTotal = TX.reduce((a,t)=>a+t.amt-subAmt(t),0);
   const backIn = BACKS.filter(b=>b.status==="in").reduce((a,b)=>a+b.amt,0);
   const backWait = BACKS.filter(b=>b.status==="wait").reduce((a,b)=>a+b.amt,0);
@@ -914,7 +946,7 @@ function render(){
   const daysLeft = DAYS - DAY + 1;
 
   // 残り額
-  document.querySelectorAll("[data-month]").forEach(e=>e.textContent = TODAY.toLocaleString("en-US",{month:"long"}));
+  document.querySelectorAll("[data-month]").forEach(e=>e.textContent = monthName(VIEW_YM));
   document.querySelectorAll("[data-daysleft]").forEach(e=>e.textContent = daysLeft);
   document.querySelectorAll("[data-budget]").forEach(e=>e.textContent = yen(BUDGET));
   document.querySelector(".sync").hidden = !SAMPLE;
@@ -1034,7 +1066,6 @@ const catSel = (attr, cur) => `<select class="tag-sel" ${attr} aria-label="Chang
   const sum = rows.flatMap(linesOf).filter(l=>filter==="All"||l.cat===filter).reduce((a,l)=>a+l.net,0);
   $("txCount").textContent = `${rows.length} charges · net${filter!=="All"?" ("+filter+")":""}`;
   $("txSum").textContent = yen(sum);
-  save();
 }
 
 // 保存: 端末に置き、App key があれば Cloudflare にも同期する（どのブラウザでも同じデータ）
@@ -1764,7 +1795,6 @@ document.querySelectorAll("section.card > h2").forEach(h=>{
   if (t){ const box = document.createElement("span"); box.className = "ttl"; box.textContent = t.textContent.trim(); h.replaceChild(box, t); }
 });
 // FV の日付
-$("heroDate").textContent = `${TODAY.getFullYear()}.${String(TODAY.getMonth()+1).padStart(2,"0")}.${String(TODAY.getDate()).padStart(2,"0")} ${TODAY.toLocaleDateString("en-US",{weekday:"short"})}`;
 // Summary / Details タブ
 function showTab(tab){
   document.querySelectorAll("section.card[data-tab]").forEach(sec=>sec.hidden = sec.dataset.tab !== tab);
@@ -1815,6 +1845,7 @@ function openSettings(){
   $("sDataNote").textContent = SAMPLE ? "Sample data is shown. Removing it keeps the receipts and other entries you added yourself." : `Your data: ${TX.length} charges, ${BACKS.length} paybacks, ${WISH.length} wishlist items.`;
 }
 $("openSettings").addEventListener("click", openSettings);
+$("monthSel").addEventListener("change", e=>{ VIEW_YM = e.target.value; filter = "All"; render(); playIntro && playIntro(); });
 $("copyLink").addEventListener("click", async ()=>{
   const url = "https://myfinance.toneclown17.workers.dev/";
   try { await navigator.clipboard.writeText(url); toast("Link copied"); }
@@ -1975,7 +2006,8 @@ async function pullPlan(){
 }
 async function syncFreee(manual){
   if (!appKey()) { if (manual) toast("Save the App key in ••• settings first"); return; }
-  const first = `${TODAY.getFullYear()}-${String(TODAY.getMonth()+1).padStart(2,"0")}-01`;
+  const pm = new Date(TODAY.getFullYear(), TODAY.getMonth()-1, 1);  // 先月分の遅れて届く明細も取り込む
+  const first = `${ymOf(pm)}-01`;
   let d;
   try {
     const r = await fetch(`/api/freee/txns?from=${first}&to=${TODAY_ISO}`, {headers:{"X-App-Key": appKey()}, cache:"no-store"});
@@ -2125,7 +2157,7 @@ function playIntro(){
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const root = document.documentElement;
   root.classList.remove("intro"); void root.offsetWidth; root.classList.add("intro");
-  const spent = TX.reduce((a,t)=>a+t.amt-subAmt(t),0) - BACKS.filter(b=>b.status==="in").reduce((a,b)=>a+b.amt,0);
+  const spent = TX.filter(t=>txYM(t)===VIEW_YM).reduce((a,t)=>a+t.amt-subAmt(t),0) - BACKS.filter(b=>b.status==="in" && backYM(b)===VIEW_YM).reduce((a,b)=>a+b.amt,0);
   countUp($("heroSpent"), spent, 1100); countUp($("heroLeft"), BUDGET - spent, 1100);
   clearTimeout(playIntro.t); playIntro.t = setTimeout(()=>root.classList.remove("intro"), 2600);
 }
