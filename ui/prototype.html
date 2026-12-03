@@ -517,7 +517,8 @@ section.card.swipe-r{animation:mf-swr .25s ease-out}
   <section class="card" aria-label="Subscriptions" data-tab="summary">
     <h2>Subscriptions <span>Monthly <b class="num" id="subTotal"></b></span></h2>
     <ul class="subs" id="subs"></ul>
-    <p class="subs-foot">Charged on cards this month <b class="num" id="subCharged"></b> · not counted in the budget</p>
+    <div id="subCards" style="margin-top:12px"></div>
+    <p class="subs-foot">Subscriptions and Business on cards this month <b class="num" id="subCharged"></b> · not counted in the budget</p>
   </section>
 
 
@@ -878,7 +879,8 @@ const cardChoices = () => Object.entries(CARDS).filter(([k])=>k==="cash" || k.st
 const cardOptions = sel => cardChoices().map(([k,c])=>`<option value="${k}" ${k===sel?"selected":""}>${k==="cash"?"Cash":k.startsWith("fc")?c.label:c.name+" "+c.label}</option>`).join("");
 
 // Subscriptions は月の予算から外して、別の欄で見る
-const subAmt = t => t.splits ? t.splits.filter(x=>x[1]==="Subscriptions").reduce((a,x)=>a+x[2],0) : (t.cat==="Subscriptions" ? t.amt : 0);
+const OFF_BUDGET = ["Subscriptions","Business"];  // 月の予算に数えないカテゴリ（Subscriptions 欄で見る）
+const subAmt = t => t.splits ? t.splits.filter(x=>OFF_BUDGET.includes(x[1])).reduce((a,x)=>a+x[2],0) : (OFF_BUDGET.includes(t.cat) ? t.amt : 0);
 function render(){
   const cardTotal = TX.reduce((a,t)=>a+t.amt-subAmt(t),0);
   const backIn = BACKS.filter(b=>b.status==="in").reduce((a,b)=>a+b.amt,0);
@@ -964,8 +966,8 @@ function render(){
   WISH.filter(w=>w.on).forEach(w=>{ if (byCat[w.cat]) byCat[w.cat].p+=w.price; });
   // 予算（枠）と実績（塗り）を同じバーに重ねる。全カテゴリ共通の目盛り
   const bud = c => +CAT_BUDGET[c] || 0;
-  delete byCat.Subscriptions;
-  const CATS = CAT_ORDER.filter(c=>c!=="Subscriptions");
+  OFF_BUDGET.forEach(c=>delete byCat[c]);
+  const CATS = CAT_ORDER.filter(c=>!OFF_BUDGET.includes(c));
   const max = Math.max(1, ...CATS.map(c=>Math.max(byCat[c].s+byCat[c].p, bud(c))));
   const cpct = v => Math.min(100, Math.max(0, v/max*100));
   $("cats").innerHTML = CATS.filter(c=>byCat[c].s+byCat[c].p>0 || bud(c)>0)
@@ -980,6 +982,8 @@ function render(){
   $("subs").innerHTML = SUBS.length ? SUBS.map(x=>`<li><span>${esc(x.name)}${x.kind?` <small>${esc(x.kind)}</small>`:""}</span><span class="num">${x.amt?yen(x.amt):"—"}</span></li>`).join("") : `<li class="empty-note">No subscriptions yet.</li>`;
   $("subTotal").textContent = yen(subPlan);
   $("subCharged").textContent = yen(subCharged);
+  const offTx = TX.filter(t=>subAmt(t)>0);
+  $("subCards").innerHTML = offTx.length ? `<p class="txs-h">Charged on cards this month</p><ul class="subs">${offTx.map(t=>{ const c = t.splits ? "" : t.cat; return `<li><span>${t.d} ${esc(t.m)}${c?` <small>${c}</small>`:""}</span><span class="num">${yen(subAmt(t))}</span></li>`; }).join("")}</ul>` : "";
   // 明細
   $("mOk").textContent = TX.filter(t=>t.st==="ok"&&t.src.includes("rcp")).length;
   $("mSplit").textContent = TX.filter(t=>t.st==="fill").length;
