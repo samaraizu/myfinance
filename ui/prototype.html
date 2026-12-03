@@ -103,7 +103,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .hero-rate .pace{top:-4px;bottom:-4px;border-left:2px solid var(--ink)}
 .hero-rate p{margin:0;text-align:right;color:var(--muted)}
 /* FV: 写真の上にすりガラスの面を重ねて文字を読みやすくする */
-.skin-night .night-hero{position:relative;min-height:340px;align-content:end;padding:20px 16px 0;gap:12px;
+.skin-night .night-hero{position:relative;margin-top:-2cm;min-height:340px;align-content:end;padding:20px 16px 0;gap:12px;
   background:linear-gradient(180deg, transparent 35%, color-mix(in srgb,var(--bg) 55%,transparent) 80%, var(--bg) 100%), url("/img/hero.webp") center 30%/cover no-repeat, var(--bg)}
 .glass{background:color-mix(in srgb,#0b0d12 38%,transparent);-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%);border:1px solid rgba(255,255,255,.35);color:#fff}
 .night-hero .hero-date{margin:0;justify-self:center;padding:4px 12px;border-radius:999px;color:#fff}
@@ -114,8 +114,8 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .hero-nums .fixed b{font-size:15px;font-weight:600}
 .hero-rate{padding:10px 12px;border-radius:12px}
 .hero-rate .meter{background:rgba(255,255,255,.28)}
-.hero-rate .seg.spent{background:linear-gradient(90deg,#2f6bff,#5aa8ff 60%,#8fd8ff);border-radius:999px}
-.hero-rate.over-limit .seg.spent{background:linear-gradient(90deg,#ff6b6b,#e02424);border-radius:999px}
+.hero-rate .seg.spent{background:linear-gradient(90deg,#e02424,#ff7eb6);border-radius:999px}
+.hero-rate.over-limit .seg.spent{background:linear-gradient(90deg,#e02424,#ff7eb6);border-radius:999px}
 .hero-rate .seg.over{display:none}
 .hero-rate.over-limit p{color:#ffb3b3!important}
 .hero-rate .pace{border-left-color:#fff}
