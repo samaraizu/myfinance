@@ -167,6 +167,11 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .card{background:var(--surface);border:1px solid var(--line);border-radius:0;padding:16px}
 .card h2{margin:0 0 10px;font-size:12px;font-weight:700;letter-spacing:.1em;color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:8px}
 .card h2 span{letter-spacing:0;font-weight:500}
+.cash-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.cash-row button#cashBtn{font:inherit;display:flex;justify-content:space-between;align-items:center;width:100%;min-height:40px;background:none;border:0;color:var(--ink);cursor:pointer;padding:0}
+.cash-row button#cashBtn span{color:var(--muted);font-size:13px}
+.cash-row form{display:flex;gap:8px;width:100%}
+.cash-row form input{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);min-height:40px;padding:0 10px}
 
 /* 残り額 */
 .free-label{font-size:12px;color:var(--muted)}
@@ -498,6 +503,8 @@ section.card.swipe-r{animation:mf-swr .25s ease-out}
 
   <section class="card" aria-label="Wishlist" data-tab="summary">
     <h2>Wishlist <span>Total <b class="num" id="wishAll"></b></span></h2>
+    <div class="cash-row"><button type="button" id="cashBtn" aria-label="Edit cash on hand"><span>Cash on hand</span><b class="num" id="cashVal"></b></button>
+      <form id="cashForm" hidden novalidate><input type="number" id="cashIn" inputmode="numeric" min="0" step="1" aria-label="Cash on hand (¥)"><button class="btn" type="submit">Save</button></form></div>
     <div class="wishes" id="wishes"></div>
     <button class="more" type="button" id="wishAddOpen">＋ Add an item</button>
     <form class="add-inline" id="wishForm" hidden novalidate>
@@ -864,6 +871,7 @@ let BACKS = [
   {id:"b3", tx:"t11", who:"Mika",   amt:1100, method:"cash",   status:"in",   date:"11/06", via:"app"},
 ];
 
+let CASH = 132000;  // 手持ちの現金（手で直す）
 let WISH = [
   {id:"w1", name:"Leather winter boots", cat:"Clothing", price:18900, prio:"h", on:true, note:"On sale until 12/1"},
   {id:"w2", name:"Steam humidifier", cat:"Household", price:5900, prio:"m", on:true, note:"On Amazon wishlist"},
@@ -985,6 +993,7 @@ function renderView(){
     <button type="button" class="wish-row ${w.on?"on":""}" data-openwish="${w.id}" aria-label="${esc(w.name)}, ${yen(w.price)}${w.on?", buying this month":""}">
       <span class="name">${esc(w.name)}</span><span class="num">${yen(w.price)}</span>
     </button>`).join("") : `<div class="empty-note">Nothing on the wishlist yet. Add what you plan to buy.</div>`;
+  $("cashVal").textContent = yen(CASH);
   $("wishTotal").textContent = yen(plan);
   $("wishAll").textContent = yen(WISH.reduce((a,w)=>a+(+w.price||0),0));
   const nextOff = WISH.filter(w=>!w.on).sort((a,b)=>a.price-b.price)[0];
@@ -1053,7 +1062,7 @@ let DATA_AT = 0, lastSaved = "", pushTimer = null, SYNC_READY = false;
 const snapshot = () => {
   const fcards = Object.fromEntries(Object.entries(CARDS).filter(([k])=>k.startsWith("fc")));
   let inboxSeen = []; try { inboxSeen = JSON.parse(localStorage.getItem("mf-inbox-seen") || "[]"); } catch(e){}
-  return {v:1, budget:BUDGET, catBudget:CAT_BUDGET, subs:SUBS, disDates:DIS_DATES, sample:SAMPLE, TX, BACKS, WISH, fcards, freeeSync:FREEE_SYNC, inboxSeen, visionKey: (()=>{ try { return localStorage.getItem("mf-vision-key") || ""; } catch(e){ return ""; } })()};
+  return {v:1, budget:BUDGET, catBudget:CAT_BUDGET, subs:SUBS, disDates:DIS_DATES, sample:SAMPLE, TX, BACKS, WISH, cash:CASH, fcards, freeeSync:FREEE_SYNC, inboxSeen, visionKey: (()=>{ try { return localStorage.getItem("mf-vision-key") || ""; } catch(e){ return ""; } })()};
 };
 function save(){
   const body = JSON.stringify(snapshot());
@@ -1066,6 +1075,7 @@ function save(){
 function applyData(d){
   BUDGET = d.budget || BUDGET; SAMPLE = !!d.sample; CAT_BUDGET = d.catBudget || {}; SUBS = d.subs || []; DIS_DATES = d.disDates || [];
   TX = d.TX || []; BACKS = d.BACKS || []; WISH = d.WISH || [];
+  if (typeof d.cash==="number") CASH = d.cash;
   Object.assign(CARDS, d.fcards || {}); FREEE_SYNC = d.freeeSync || FREEE_SYNC || "";
   try {
     if (Array.isArray(d.inboxSeen)){ const mine = JSON.parse(localStorage.getItem("mf-inbox-seen") || "[]"); localStorage.setItem("mf-inbox-seen", JSON.stringify([...new Set([...mine, ...d.inboxSeen])])); }
@@ -1098,10 +1108,18 @@ function load(){
     if (!d || d.v!==1) return;
     BUDGET = d.budget || BUDGET; SAMPLE = !!d.sample; CAT_BUDGET = d.catBudget || {}; SUBS = d.subs || []; DIS_DATES = d.disDates || [];
     TX = d.TX || []; BACKS = d.BACKS || []; WISH = d.WISH || [];
+    if (typeof d.cash==="number") CASH = d.cash;
     Object.assign(CARDS, d.fcards || {}); FREEE_SYNC = d.freeeSync || "";
     DATA_AT = +localStorage.getItem(STORE+"-at") || 0;
   } catch(e){}
 }
+$("cashBtn").addEventListener("click", ()=>{ $("cashBtn").hidden = true; $("cashForm").hidden = false; $("cashIn").value = CASH; $("cashIn").focus(); $("cashIn").select(); });
+$("cashForm").addEventListener("submit", e=>{
+  e.preventDefault();
+  const v = Math.round(+$("cashIn").value);
+  if (!isFinite(v) || v<0){ toast("Enter an amount of 0 or more"); return; }
+  CASH = v; $("cashForm").hidden = true; $("cashBtn").hidden = false; render(); toast(`Cash set to ${yen(CASH)}`);
+});
 const SAMPLE_COPY = JSON.stringify({TX, BACKS, WISH});
 // サンプルのID（これ以外は自分で登録したデータ）
 const SAMPLE_IDS = new Set([...TX, ...BACKS, ...WISH].map(x=>x.id));
