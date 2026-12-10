@@ -345,6 +345,11 @@ section.card.swipe-r{animation:mf-swr .25s ease-out}
 .fab{position:fixed;z-index:23;bottom:calc(16px + env(safe-area-inset-bottom,0px));right:max(calc(16px + env(safe-area-inset-right,0px)),calc((100vw - var(--col)) / 2 + 16px));
   display:grid;place-items:center;width:60px;height:60px;font:inherit;font-size:32px;font-weight:300;line-height:1;padding:0;border-radius:0;border:0;background:var(--back);color:var(--surface);cursor:pointer;transition:transform .2s}
 .fab[aria-expanded="true"]{transform:rotate(45deg);background:var(--ink)}
+.camfab{position:fixed;z-index:23;bottom:calc(16px + env(safe-area-inset-bottom,0px));right:calc(max(calc(16px + env(safe-area-inset-right,0px)),calc((100vw - var(--col)) / 2 + 16px)) + 72px);
+  display:grid;place-items:center;width:60px;height:60px;padding:0;border:0;border-radius:0;background:var(--back);color:var(--surface);cursor:pointer}
+.camfab svg{width:28px;height:28px}
+.skin-night .camfab{border-radius:50%}
+#openForm[hidden] + .camfab,#openForm[aria-expanded="true"] + .camfab{display:none}
 /* ＋で開く選択メニュー */
 .menu{position:fixed;z-index:22;bottom:calc(84px + env(safe-area-inset-bottom,0px));right:max(calc(16px + env(safe-area-inset-right,0px)),calc((100vw - var(--col)) / 2 + 16px));
   display:grid;gap:0;width:min(280px,calc(100vw - 32px));background:var(--surface);border:1px solid var(--ink);animation:up .16s ease}
@@ -578,6 +583,7 @@ section.card.swipe-r{animation:mf-swr .25s ease-out}
   <button type="button" role="menuitem" id="goBack"><span class="ic">¥</span><span><b>Log a payback</b><small>Cash or PayPay you got back</small></span></button>
 </div>
 <button class="fab" type="button" id="openForm" aria-label="Add" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">＋</button>
+<button class="camfab" type="button" id="camFab" aria-label="Take a receipt photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg></button>
 
 <div class="scrim" id="scrim" hidden></div>
 <div class="sheet" id="rcptSheet" role="dialog" aria-modal="true" aria-labelledby="rcptTitle" hidden>
@@ -1661,13 +1667,17 @@ $("rAddItem").addEventListener("click", ()=>{
   rcpt.items.push(["", rcpt.items[rcpt.items.length-1]?.[1] || "Food", left>0?left:0]);
   renderRcptItems(); updateRcpt(); document.querySelector(`[data-rname="${rcpt.items.length-1}"]`)?.focus();
 });
+// 連続撮影：カメラで撮ったレシートを保存したら、そのまま次の撮影を開く（キャンセルすると止まる）
+let shootAgain = false;
+$("camFab").addEventListener("click", ()=>{ $("rcptCam").value = ""; $("rcptCam").click(); });
 ["rcptCam","rcptLib"].forEach(id=>$(id).addEventListener("change", e=>{
   const f = e.target.files[0]; if (!f) return;
+  shootAgain = id==="rcptCam";
   if ($("rcptSheet").hidden){ $("menu").hidden = true; $("rcptSheet").hidden = $("scrim").hidden = false; $("openForm").hidden = true; document.body.style.overflow = "hidden"; }
   readRcpt(URL.createObjectURL(f), false, f);
 }));
 $("rNoKeyBtn").addEventListener("click", ()=>{ closeAll(); openSettings(); keyNote(); $("sAppKey").focus(); });
-$("rcptSample").addEventListener("click", ()=>readRcpt("", true));
+$("rcptSample").addEventListener("click", ()=>{ shootAgain = false; readRcpt("", true); });
 // 保存処理：成功したらメッセージを返す。入力に不足があれば rErr に理由を出して null を返す
 function saveRcpt(){
   updateRcpt();
@@ -1691,10 +1701,14 @@ function saveRcpt(){
   closeAll(); render();
   return msg;
 }
-$("rcptSave").addEventListener("click", ()=>{ const msg = saveRcpt(); if (msg) toast(msg); });
-$("cancelForm").addEventListener("click", closeAll);
-$("scrim").addEventListener("click", closeAll);
-document.addEventListener("click", e=>{ if (e.target.closest("[data-close]")) closeAll(); });
+$("rcptSave").addEventListener("click", ()=>{
+  const msg = saveRcpt(); if (!msg) return;
+  toast(msg);
+  if (shootAgain){ $("rcptCam").value = ""; $("rcptCam").click(); }   // 保存タップの操作中に開くので、スマホでもカメラが開く
+});
+$("cancelForm").addEventListener("click", ()=>{ shootAgain = false; closeAll(); });
+$("scrim").addEventListener("click", ()=>{ shootAgain = false; closeAll(); });
+document.addEventListener("click", e=>{ if (e.target.closest("[data-close]")){ shootAgain = false; closeAll(); } });
 
 // Amex取り込み：スクショ → 読み取り → 確認 → シートへ追加
 let amexRows = [], amexShots = [];
