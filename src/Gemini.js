@@ -2,7 +2,7 @@
  * Gemini API 呼び出し。混雑（429/5xx）は間隔を空けてリトライし、
  * それでもダメなら transient フラグ付きの例外を投げる（呼び出し側で後回しにする）。
  */
-function extractReceipt_(blob, categories) {
+function extractReceipt_(blob, categories, retryHint) {
   const apiKey = getProp_(PROP.API_KEY, true);
   const model = getProp_(PROP.MODEL) || CONFIG.DEFAULT_MODEL;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
@@ -11,7 +11,7 @@ function extractReceipt_(blob, categories) {
     contents: [{
       parts: [
         { inline_data: { mime_type: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) } },
-        { text: buildPrompt_(categories) },
+        { text: buildPrompt_(categories, retryHint) },
       ],
     }],
     generationConfig: {

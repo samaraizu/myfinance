@@ -49,7 +49,13 @@ function processFile_(ss, file, categories, fallbackDate) {
     return { duplicate: true };
   }
   try {
-    const raw = extractReceipt_(file.getBlob(), categories);
+    let raw = extractReceipt_(file.getBlob(), categories);
+    if (raw.items.length === 0) {
+      // 明細が空なら一度だけ読み直す（家電量販店など、品名が複数行のレシートで起きやすい）
+      Utilities.sleep(CONFIG.INTERVAL_MS);
+      const retry = extractReceipt_(file.getBlob(), categories, EMPTY_ITEMS_RETRY_HINT);
+      if (retry.items.length > 0) raw = retry;
+    }
     const receipt = normalizeReceipt_(raw, categories, CONFIG.TOTAL_TOLERANCE);
     if (!receipt.date) {
       receipt.date = Utilities.formatDate(fallbackDate || file.getDateCreated(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
@@ -64,7 +70,7 @@ function processFile_(ss, file, categories, fallbackDate) {
     saveReceipt_(ss, fileId, file.getUrl(), receipt);
     log_(receipt.ok ? 'INFO' : 'WARN', file,
       `${receipt.store} ¥${receipt.total} / ${receipt.items.length}品目` +
-      (receipt.ok ? '' : ` / 明細合計と差額 ${receipt.diff}円`) +
+      (receipt.itemsMissing ? ' / 明細読み取れず（合計のみ記録）' : receipt.ok ? '' : ` / 明細合計と差額 ${receipt.diff}円`) +
       (receipt.dateGuessed ? ' / 日付読めず写真の日付を使用' : ''));
     return receipt;
   } catch (e) {

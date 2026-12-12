@@ -222,7 +222,8 @@
       }
       const r = res.receipt;
       const alerts = [];
-      if (!r.ok) alerts.push(`明細合計 ${yen(r.itemsSum)} とレシート合計 ${yen(r.total)} が合いません（差額 ${yen(r.diff)}）。スプレッドシートで確認してください。`);
+      if (r.itemsMissing) alerts.push('明細を読み取れなかったため、合計だけを「その他」で記録しました。スプレッドシートの【POS】明細で内訳を入力してください。');
+      else if (!r.ok) alerts.push(`明細合計 ${yen(r.itemsSum)} とレシート合計 ${yen(r.total)} が合いません（差額 ${yen(r.diff)}）。スプレッドシートで確認してください。`);
       if (r.dateGuessed) alerts.push('購入日が読めなかったため、写真の日付で記録しました。');
       const rows = r.items.map((it) => `
         <tr>

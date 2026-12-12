@@ -117,3 +117,26 @@ test('同一レシート判定', () => {
   // 片方に時刻がなければ店舗で判定
   assert.equal(same({ ...base, time: '10:00' }, { ...base, store: '別の店' }), false);
 });
+
+test('明細が空のレシートは合計を1行で残し要確認にする', () => {
+  const r = normalizeReceipt({ store_name: 'ビックカメラ 新宿西口店', total: 12980, tax: 1180, items: [] }, CATEGORIES, 1);
+  assert.equal(r.itemsMissing, true);
+  assert.equal(r.ok, false);
+  assert.equal(r.items.length, 1);
+  assert.equal(r.items[0].amount, 12980);
+  assert.equal(r.items[0].category, 'その他');
+  assert.equal(r.itemsSum, 12980);
+});
+
+test('明細ありなら itemsMissing は false', () => {
+  const r = normalizeReceipt({ total: 500, items: [{ name_raw: 'A', name_normalized: 'A', quantity: 1, amount: 500, discount: 0, category: '日用品' }] }, CATEGORIES, 1);
+  assert.equal(r.itemsMissing, false);
+  assert.equal(r.ok, true);
+});
+
+test('スキーマは items を1件以上求め、再読み取り時は追加指示が入る', () => {
+  assert.equal(buildResponseSchema(['その他']).properties.items.minItems, 1);
+  const prompt = g('buildPrompt_')(['その他'], g('EMPTY_ITEMS_RETRY_HINT'));
+  assert.match(prompt, /items が空でした/);
+  assert.match(prompt, /家電量販店/);
+});

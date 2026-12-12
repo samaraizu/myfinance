@@ -3,8 +3,8 @@
  * Node のテストからも読み込めるよう、Apps Script API は使わない。
  */
 
-function buildPrompt_(categories) {
-  return [
+function buildPrompt_(categories, retryHint) {
+  const lines = [
     'あなたは日本のレシートを読み取るアシスタントです。画像のレシートから購入情報を抽出し、指定のJSONスキーマで返してください。',
     '',
     'ルール:',
@@ -12,15 +12,22 @@ function buildPrompt_(categories) {
     '- purchase_time は購入時刻を24時間表記の HH:MM で。読めなければ null。',
     '- store_name は店舗名（チェーン名＋支店名があれば両方）。',
     '- items には商品行のみを入れる。小計・合計・税・お預り・お釣り・ポイント・支払方法の行は含めない。',
+    '- スーパー以外（家電量販店・ドラッグストア・衣料品店など）のレシートも同じく商品行をすべて items に入れる。家電量販店では品名・メーカー・型番・JANコード・保証などが複数行にまたがることが多いので、1商品＝1品目にまとめ、name_raw には品名（なければ型番）を入れる。',
+    '- 商品が1つでも印字されていれば items を空にしない。',
     '- name_raw はレシートの表記そのまま。name_normalized は一般的な日本語の商品名に直す（例: ギュウコマ → 牛こま切れ肉、Gオレンジ100 → オレンジジュース）。',
     '- quantity は個数（記載がなければ 1）。unit_price は単価（記載がなければ amount / quantity）。',
     '- amount は値引き前の行金額。',
     '- 「値引」「割引」「半額」などの行は独立した品目にせず、直前の該当品目の discount に正の数で入れる。値引きがなければ 0。',
     `- category は次から必ず1つ選ぶ: ${categories.join(' / ')}`,
-    '- total はレシートの合計（支払総額）。tax は消費税額（内税・外税どちらでも記載の税額、なければ null）。',
+    '- total はレシートの合計（支払総額）。ポイント利用・クーポン利用・商品券は支払方法なので total から差し引かない。tax は消費税額（内税・外税どちらでも記載の税額、なければ null）。',
     '- 金額はすべて円の数値（カンマや記号なし）。',
-  ].join('\n');
+  ];
+  if (retryHint) lines.push('', retryHint);
+  return lines.join('\n');
 }
+
+/** 明細が空だったときの再読み取り用の追加指示。 */
+const EMPTY_ITEMS_RETRY_HINT = '注意: 前回の読み取りでは items が空でした。レシートの上から順に商品名と金額の行をもう一度確認し、すべての商品を items に入れてください。';
 
 function buildResponseSchema_(categories) {
   return {
@@ -31,6 +38,7 @@ function buildResponseSchema_(categories) {
       store_name: { type: 'STRING', nullable: true },
       items: {
         type: 'ARRAY',
+        minItems: 1,
         items: {
           type: 'OBJECT',
           properties: {
@@ -144,6 +152,14 @@ function normalizeReceipt_(raw, categories, tolerance) {
     .filter((it) => it.nameRaw || it.amount !== 0);
 
   const total = Math.round(toNumber_(raw.total) || 0);
+  // 明細が取れなかった場合も、カテゴリ集計から漏れないよう合計を1行で残し、要確認にする
+  const itemsMissing = items.length === 0 && total !== 0;
+  if (itemsMissing) {
+    items.push({
+      nameRaw: '（明細読み取れず）', name: '明細読み取れず', category: FALLBACK_CATEGORY,
+      quantity: 1, unitPrice: total, discount: 0, amount: total,
+    });
+  }
   const taxValue = toNumber_(raw.tax);
   const tax = taxValue !== null ? Math.round(taxValue) : null;
   const itemsSum = items.reduce((sum, it) => sum + it.amount, 0);
@@ -158,7 +174,8 @@ function normalizeReceipt_(raw, categories, tolerance) {
     items,
     itemsSum,
     diff: check.diff,
-    ok: check.ok,
+    ok: check.ok && !itemsMissing,
+    itemsMissing,
   };
 }
 

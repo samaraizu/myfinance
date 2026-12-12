@@ -75,6 +75,7 @@ function uploadReceipt(base64, mimeType, takenAt) {
         itemsSum: receipt.itemsSum,
         diff: receipt.diff,
         ok: receipt.ok,
+        itemsMissing: !!receipt.itemsMissing,
         items: receipt.items.map((it) => ({
           name: it.name, category: it.category, quantity: it.quantity, amount: it.amount, discount: it.discount,
         })),
