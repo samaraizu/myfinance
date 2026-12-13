@@ -330,6 +330,8 @@ section.card.swipe-r{animation:mf-swr .25s ease-out}
 .camfab{position:fixed;z-index:23;bottom:calc(16px + env(safe-area-inset-bottom,0px));right:calc(max(calc(16px + env(safe-area-inset-right,0px)),calc((100vw - var(--col)) / 2 + 16px)) + 72px);
   display:grid;place-items:center;width:60px;height:60px;padding:0;border:0;border-radius:0;background:var(--back);color:var(--surface);cursor:pointer}
 .camfab svg{width:28px;height:28px}
+.txs-del{width:100%;margin-top:18px;color:#c0392b;border-color:#c0392b}
+.txs-del.sure{background:#c0392b;color:#fff}
 .skin-night .camfab{border-radius:50%}
 #openForm[hidden] + .camfab,#openForm[aria-expanded="true"] + .camfab{display:none}
 /* ＋で開く選択メニュー */
@@ -791,6 +793,7 @@ section.card.swipe-r{animation:mf-swr .25s ease-out}
   </div>
   <div id="txsLinked"></div>
   <div id="txsFree"></div>
+  <button class="btn ghost txs-del" type="button" id="txsDel">Delete this charge</button>
 </div>
 
 <button class="copy-link" type="button" id="copyLink" aria-label="Copy link"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></button>
@@ -810,6 +813,7 @@ const DAY_NOW = DAY, DAYS_NOW = DAYS;
 const TODAY_MD = `${TODAY.getMonth()+1}/${DAY}`;
 const TODAY_ISO = `${TODAY.getFullYear()}-${String(TODAY.getMonth()+1).padStart(2,"0")}-${String(DAY).padStart(2,"0")}`;
 const FIXED_SUBS = 300000;  // サブスクで毎月固定で発生する額（表示のみ。予算の計算には入れない）
+let DELETED = [];  // 消した freee 明細のID（次の同期で戻ってこないように覚えておく）
 let BUDGET = 100000, CAT_BUDGET = {}, SUBS = [], DIS_DATES = [], SAMPLE = true, FREEE_SYNC = "", COUNT_TOKEN = 0;
 const esc = v => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const yen = n => (n < 0 ? "-¥" : "¥") + Math.abs(Math.round(n)).toLocaleString("en-US");
@@ -1068,7 +1072,7 @@ let DATA_AT = 0, lastSaved = "", pushTimer = null, SYNC_READY = false;
 const snapshot = () => {
   const fcards = Object.fromEntries(Object.entries(CARDS).filter(([k])=>k.startsWith("fc")));
   let inboxSeen = []; try { inboxSeen = JSON.parse(localStorage.getItem("mf-inbox-seen") || "[]"); } catch(e){}
-  return {v:1, budget:BUDGET, catBudget:CAT_BUDGET, subs:SUBS, disDates:DIS_DATES, sample:SAMPLE, TX, BACKS, WISH, cash:CASH, fcards, freeeSync:FREEE_SYNC, inboxSeen, visionKey: (()=>{ try { return localStorage.getItem("mf-vision-key") || ""; } catch(e){ return ""; } })()};
+  return {v:1, budget:BUDGET, catBudget:CAT_BUDGET, subs:SUBS, disDates:DIS_DATES, sample:SAMPLE, TX, BACKS, WISH, cash:CASH, deleted:DELETED, fcards, freeeSync:FREEE_SYNC, inboxSeen, visionKey: (()=>{ try { return localStorage.getItem("mf-vision-key") || ""; } catch(e){ return ""; } })()};
 };
 function save(){
   const body = JSON.stringify(snapshot());
@@ -1082,6 +1086,7 @@ function applyData(d){
   BUDGET = d.budget || BUDGET; SAMPLE = !!d.sample; CAT_BUDGET = d.catBudget || {}; SUBS = d.subs || []; DIS_DATES = d.disDates || [];
   TX = d.TX || []; BACKS = d.BACKS || []; WISH = d.WISH || [];
   if (typeof d.cash==="number") CASH = d.cash;
+  DELETED = Array.isArray(d.deleted) ? d.deleted : [];
   Object.assign(CARDS, d.fcards || {}); FREEE_SYNC = d.freeeSync || FREEE_SYNC || "";
   try {
     if (Array.isArray(d.inboxSeen)){ const mine = JSON.parse(localStorage.getItem("mf-inbox-seen") || "[]"); localStorage.setItem("mf-inbox-seen", JSON.stringify([...new Set([...mine, ...d.inboxSeen])])); }
@@ -1115,6 +1120,7 @@ function load(){
     BUDGET = d.budget || BUDGET; SAMPLE = !!d.sample; CAT_BUDGET = d.catBudget || {}; SUBS = d.subs || []; DIS_DATES = d.disDates || [];
     TX = d.TX || []; BACKS = d.BACKS || []; WISH = d.WISH || [];
     if (typeof d.cash==="number") CASH = d.cash;
+    DELETED = Array.isArray(d.deleted) ? d.deleted : [];
     Object.assign(CARDS, d.fcards || {}); FREEE_SYNC = d.freeeSync || "";
     DATA_AT = +localStorage.getItem(STORE+"-at") || 0;
   } catch(e){}
@@ -1175,6 +1181,7 @@ let txsId = "";
 function openTxSheet(id){
   const t = txById(id); if (!t) return;
   txsId = id;
+  $("txsDel").classList.remove("sure"); $("txsDel").textContent = "Delete this charge";
   $("txsTitle").textContent = t.m;
   $("txsInfo").textContent = `${short(t.card)} · ${t.d} · ${yen(t.amt)}${received(t)?` · ${yen(received(t))} paid back`:""}`;
   const linked = BACKS.filter(b=>b.tx===id), left = t.amt - received(t) - pending(t);
@@ -1183,6 +1190,15 @@ function openTxSheet(id){
   $("txsFree").innerHTML = free.length ? `<p class="txs-h">Not linked yet · tap to link here</p><ul class="txs-list free">${free.map(b=>`<li><span>${esc(b.who)} · ${b.method==="cash"?"Cash":"PayPay"} · ${yen(b.amt)}</span><button class="btn sm" type="button" data-linkhere="${b.id}">Link</button></li>`).join("")}</ul>` : "";
   $("menu").hidden = true; $("txSheet").hidden = $("scrim").hidden = false; $("openForm").hidden = true; document.body.style.overflow = "hidden";
 }
+// 削除：1回目のタップで確認、2回目で消す。ひもづいたペイバックは消さずに「未ひもづけ」に戻す
+$("txsDel").addEventListener("click", ()=>{
+  const t = txById(txsId); if (!t) return;
+  if (!$("txsDel").classList.contains("sure")){ $("txsDel").classList.add("sure"); $("txsDel").textContent = "Tap again to delete"; return; }
+  BACKS.forEach(b=>{ if (b.tx===t.id) b.tx = ""; });
+  TX = TX.filter(x=>x.id!==t.id);
+  if (String(t.id).startsWith("f") && !DELETED.includes(t.id)) DELETED.push(t.id);
+  closeAll(); render(); toast(`Deleted ${t.m} · ${yen(t.amt)}`);
+});
 $("tx").addEventListener("click", e=>{
   if (e.target.closest("select,button,a,input")) return;
   const li = e.target.closest("[data-txrow]"); if (li) openTxSheet(li.dataset.txrow);
@@ -2029,6 +2045,7 @@ async function syncFreee(manual){
   let added = 0, merged = 0;
   for (const t of d.txns.filter(x=>x.side==="expense" && x.amount>0)){
     const id = "f"+t.id, md = mdOf(t.date), card = "fc"+t.card;
+    if (DELETED.includes(id)) continue;
     const have = TX.find(x=>x.id===id);
     if (have){ Object.assign(have, {d:md, iso:t.date, card, amt:t.amount}); continue; }
     // レシートで先に登録した支出（現金以外）と同じ金額・前後3日なら、そのレシートを明細に重ねる
