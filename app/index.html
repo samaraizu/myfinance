@@ -592,7 +592,7 @@ section.card.swipe-r{animation:mf-swr .25s ease-out}
 <div class="sheet" id="rcptSheet" role="dialog" aria-modal="true" aria-labelledby="rcptTitle" hidden>
   <div class="grip"></div>
   <h3 id="rcptTitle">Add a receipt</h3>
-  <p class="lead">Take a photo and it is read and saved automatically. A receipt fills in the categories of a card charge; paid in cash or no charge yet, it is added as spending.</p>
+  <p class="lead" id="rcptLead">Take a photo and it is read and saved automatically. A receipt fills in the categories of a card charge; paid in cash or no charge yet, it is added as spending.</p>
   <div id="rcptPick" style="display:grid;gap:8px">
     <div class="rerr-top" id="rNoKey" hidden>This app has no Google Cloud Vision key yet, so photos can't be read. <button class="linkbtn" type="button" id="rNoKeyBtn" style="padding:0">Add the key in settings</button></div>
     <div class="pick2">
@@ -1465,8 +1465,9 @@ $("amzAdd").addEventListener("click", ()=>{
 // 手入力：レシート確認フォームを空のまま開く。保存・カード明細との突き合わせは写真のレシートと同じ
 function openManual(){
   openRcpt(); shootAgain = false;
-  rcpt = {store:"", date:TODAY_ISO, total:0, pay:"cash", items:[["","Food",0]]};
+  rcpt = {store:"", date:TODAY_ISO, total:0, pay:"cash", items:[["","Food",0]], autoAmt:true};
   $("rcptTitle").textContent = "Enter by hand";
+  $("rcptLead").textContent = "Type the store, total and items. It is saved as spending, or matched to a card charge of the same amount.";
   $("rcptShot").style.backgroundImage = ""; $("rcptShot").textContent = "HAND";
   $("rStore").value = ""; $("rTotal").value = ""; $("rDate").value = rcpt.date; $("rPay").innerHTML = cardOptions("cash");
   $("rErr").textContent = ""; lastReadErr = ""; $("rNote").textContent = "Type the store, total and items, then save.";
@@ -1480,6 +1481,7 @@ $("goRcpt").addEventListener("click", ()=>{
 });
 
 // レシート登録：撮影 or ライブラリ → 読み取り → カード明細と突合 → 保存
+const RCPT_LEAD = $("rcptLead").textContent;
 let rcpt = null, rcptMatchTx = null;
 function rcptStep(step){
   $("rcptPick").style.display = step==="pick" ? "grid" : "none";
@@ -1491,7 +1493,7 @@ function openRcpt(){
   setTimeout(()=>{ $("rNoKey").hidden = !!visionKey(); });
   $("menu").hidden = true; $("rcptSheet").hidden = $("scrim").hidden = false; $("openForm").hidden = true;
   document.body.style.overflow = "hidden"; rcptStep("pick"); $("rcptCam").value = $("rcptLib").value = "";
-  $("rcptTitle").textContent = "Add a receipt";
+  $("rcptTitle").textContent = "Add a receipt"; $("rcptLead").textContent = RCPT_LEAD;
 }
 const mdOf = iso => { const [,m,d] = iso.split("-"); return `${+m}/${+d}`; };
 const mdNum = md => { const [m,d] = md.split("/"); return +m*31 + +d; };
@@ -1612,7 +1614,7 @@ function payFrom(d){
   return hit ? hit[0] : (d.payment === "card" ? fc : "cash");
 }
 async function readRcpt(url, sample, file){
-  $("rcptTitle").textContent = "Add a receipt";
+  $("rcptTitle").textContent = "Add a receipt"; $("rcptLead").textContent = RCPT_LEAD;
   rcptStep("reading");
   $("rcptReadingText").textContent = sample ? "Reading sample receipt…" : "Reading the receipt with Google Cloud Vision…";
   let readErr = ""; lastReadErr = "";
@@ -1671,7 +1673,7 @@ function findMatch(){
 function updateRcpt(){
   rcpt.store = $("rStore").value.trim(); rcpt.total = Math.round(+$("rTotal").value || 0);
   rcpt.date = $("rDate").value || TODAY_ISO; rcpt.pay = $("rPay").value;
-  if (rcpt.items.length===1 && rcpt.total && !rcpt.items[0][2]) { rcpt.items[0][2] = rcpt.total; const el = document.querySelector('[data-ramt="0"]'); if (el) el.value = rcpt.total; }
+  if (rcpt.items.length===1 && rcpt.total && (rcpt.autoAmt || !rcpt.items[0][2])) { rcpt.items[0][2] = rcpt.total; const el = document.querySelector('[data-ramt="0"]'); if (el) el.value = rcpt.total; }
   rcptMatchTx = findMatch();
   const sum = rcpt.items.reduce((a,i)=>a+(+i[2]||0),0);
   $("rItemsSum").textContent = yen(sum);
@@ -1685,7 +1687,7 @@ function updateRcpt(){
 $("rcptRows").addEventListener("input", e=>{
   const d = e.target.dataset;
   if (d.rname!==undefined) rcpt.items[+d.rname][0] = e.target.value;
-  if (d.ramt!==undefined) rcpt.items[+d.ramt][2] = Math.round(+e.target.value || 0);
+  if (d.ramt!==undefined){ rcpt.autoAmt = false; rcpt.items[+d.ramt][2] = Math.round(+e.target.value || 0); }
   if (d.rcat!==undefined) rcpt.items[+d.rcat][1] = e.target.value;
   updateRcpt();
 });
@@ -1695,6 +1697,7 @@ $("rcptRows").addEventListener("click", e=>{
   rcpt.items.splice(+b.dataset.rdel, 1); renderRcptItems(); updateRcpt();
 });
 $("rAddItem").addEventListener("click", ()=>{
+  rcpt.autoAmt = false;
   const left = rcpt.total - rcpt.items.reduce((a,i)=>a+(+i[2]||0),0);
   rcpt.items.push(["", rcpt.items[rcpt.items.length-1]?.[1] || "Food", left>0?left:0]);
   renderRcptItems(); updateRcpt(); document.querySelector(`[data-rname="${rcpt.items.length-1}"]`)?.focus();
