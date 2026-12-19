@@ -324,6 +324,7 @@ section.card.swipe-r{animation:mf-swr .25s ease-out}
 .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .tag{font-size:10px;font-family:var(--font-num);border-radius:0;padding:0 5px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
 .tag.card{background:var(--bg)}
+.tag.biz{border-color:var(--accent);color:var(--accent);font-weight:700}
 .tag.cashtag{background:var(--accent);border-color:var(--accent);color:var(--surface);font-weight:700}
 .tag.amz{border-color:var(--plan);color:var(--plan)}
 .tag.amx{border-color:var(--ink);color:var(--ink)}
@@ -349,6 +350,8 @@ section.card.swipe-r{animation:mf-swr .25s ease-out}
 .camfab{position:fixed;z-index:23;bottom:calc(16px + env(safe-area-inset-bottom,0px));right:calc(max(calc(16px + env(safe-area-inset-right,0px)),calc((100vw - var(--col)) / 2 + 16px)) + 72px);
   display:grid;place-items:center;width:60px;height:60px;padding:0;border:0;border-radius:0;background:var(--back);color:var(--surface);cursor:pointer}
 .camfab svg{width:28px;height:28px}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;color:var(--ink);cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--accent);flex:none}
 .txs-del{width:100%;margin-top:18px;color:#c0392b;border-color:#c0392b}
 .txs-del.sure{background:#c0392b;color:#fff}
 .skin-night .camfab{border-radius:50%}
@@ -623,6 +626,7 @@ section.card.swipe-r{animation:mf-swr .25s ease-out}
       <button class="linkbtn" type="button" id="rAddItem" style="justify-self:start">＋ Add an item</button>
     </div>
     <div class="sumline"><span id="rSumLabel">Items add up to</span><b id="rItemsSum"></b></div>
+    <label class="chk" for="rBiz"><input type="checkbox" id="rBiz"><span>Business expense (for freee)</span></label>
     <p class="lead" style="margin:0" id="rNote">Check the details, then save.</p>
     <div class="actions">
       <button class="btn ghost" type="button" data-close>Cancel</button>
@@ -817,6 +821,7 @@ section.card.swipe-r{animation:mf-swr .25s ease-out}
   </div>
   <div id="txsLinked"></div>
   <div id="txsFree"></div>
+  <label class="chk" for="txsBiz"><input type="checkbox" id="txsBiz"><span>Business expense (for freee)</span></label>
   <button class="btn ghost txs-del" type="button" id="txsDel">Delete this charge</button>
 </div>
 
@@ -920,6 +925,8 @@ const received = t => BACKS.filter(b=>b.tx===t.id && b.status==="in").reduce((a,
 const pending  = t => BACKS.filter(b=>b.tx===t.id && b.status==="wait").reduce((a,b)=>a+b.amt,0);
 const linesOf = t => (t.splits ? t.splits.map(s=>({cat:s[1], amt:s[2]})) : [{cat:t.cat, amt:t.amt}])
   .map(l => ({...l, net: l.amt - received(t) * l.amt / t.amt}));  // 受け取り分は内訳に按分
+// 経費の印：自分でチェックしたらそれを優先。未設定のときは Business カテゴリを経費とみなす
+const isBiz = t => t.biz !== undefined ? !!t.biz : (t.cat==="Business" || (t.splits||[]).some(x=>x[1]==="Business"));
 const short = c => c==="cash" ? "Cash" : !CARDS[c] ? "Card" : c.startsWith("fc") ? CARDS[c].name : `${CARDS[c].name}${CARDS[c].label.slice(-4)}`;
 // 選べるカード: 現金・freee のカード・（サンプル表示中なら）サンプルのカード
 const cardChoices = () => Object.entries(CARDS).filter(([k])=>k==="cash" || k.startsWith("fc") || SAMPLE);
@@ -1076,6 +1083,7 @@ const catSel = (attr, cur) => `<select class="tag-sel" ${attr} aria-label="Chang
   $("tx").innerHTML = rows.length ? rows.map(t=>{
     const st = (t.st==="miss" && /AMAZON/.test(t.m||"")) ? ["miss","Needs order"] : (stLabel[t.st] || stLabel.ok), r = received(t);
     const tags = `<span class="tag card${t.card==="cash"?" cashtag":""}">${short(t.card)}</span>`
+      + (isBiz(t) ? `<span class="tag biz">Expense</span>` : "")
       + (t.src||[]).map(s=>{ const L = srcLabel[s] || ["", esc(String(s))]; return `<span class="tag ${L[0]}">${L[1]}</span>`; }).join("")
       + (t.splits?"":catSel(`data-txcat="${t.id}"`, t.cat||"Other")) + (t.note?`<span class="tag">${t.note}</span>`:"")
       + `<span class="st ${st[0]}">${st[1]}</span>`;
@@ -1205,7 +1213,7 @@ let txsId = "";
 function openTxSheet(id){
   const t = txById(id); if (!t) return;
   txsId = id;
-  $("txsDel").classList.remove("sure"); $("txsDel").textContent = "Delete this charge";
+  $("txsDel").classList.remove("sure"); $("txsDel").textContent = "Delete this charge"; $("txsBiz").checked = isBiz(t);
   $("txsTitle").textContent = t.m;
   $("txsInfo").textContent = `${short(t.card)} · ${t.d} · ${yen(t.amt)}${received(t)?` · ${yen(received(t))} paid back`:""}`;
   const linked = BACKS.filter(b=>b.tx===id), left = t.amt - received(t) - pending(t);
@@ -1214,6 +1222,10 @@ function openTxSheet(id){
   $("txsFree").innerHTML = free.length ? `<p class="txs-h">Not linked yet · tap to link here</p><ul class="txs-list free">${free.map(b=>`<li><span>${esc(b.who)} · ${b.method==="cash"?"Cash":"PayPay"} · ${yen(b.amt)}</span><button class="btn sm" type="button" data-linkhere="${b.id}">Link</button></li>`).join("")}</ul>` : "";
   $("menu").hidden = true; $("txSheet").hidden = $("scrim").hidden = false; $("openForm").hidden = true; document.body.style.overflow = "hidden";
 }
+$("txsBiz").addEventListener("change", e=>{
+  const t = txById(txsId); if (!t) return;
+  t.biz = e.target.checked; render(); toast(t.biz ? `Marked as expense · ${t.m}` : `Not an expense · ${t.m}`);
+});
 // 削除：1回目のタップで確認、2回目で消す。ひもづいたペイバックは消さずに「未ひもづけ」に戻す
 $("txsDel").addEventListener("click", ()=>{
   const t = txById(txsId); if (!t) return;
@@ -1467,7 +1479,7 @@ $("amzAdd").addEventListener("click", ()=>{
 function openManual(){
   openRcpt(); shootAgain = false;
   rcpt = {store:"", date:TODAY_ISO, total:0, pay:"cash", items:[["","Food",0]], autoAmt:true};
-  $("rcptTitle").textContent = "Enter by hand";
+  $("rcptTitle").textContent = "Enter by hand"; $("rBiz").checked = false;
   $("rcptLead").textContent = "Type the store, total and items. It is saved as spending, or matched to a card charge of the same amount.";
   $("rcptShot").style.backgroundImage = ""; $("rcptShot").textContent = "HAND";
   $("rStore").value = ""; $("rTotal").value = ""; $("rDate").value = rcpt.date; $("rPay").innerHTML = cardOptions("cash");
@@ -1494,7 +1506,7 @@ function openRcpt(){
   setTimeout(()=>{ $("rNoKey").hidden = !!visionKey(); });
   $("menu").hidden = true; $("rcptSheet").hidden = $("scrim").hidden = false; $("openForm").hidden = true;
   document.body.style.overflow = "hidden"; rcptStep("pick"); $("rcptCam").value = $("rcptLib").value = "";
-  $("rcptTitle").textContent = "Add a receipt"; $("rcptLead").textContent = RCPT_LEAD;
+  $("rcptTitle").textContent = "Add a receipt"; $("rcptLead").textContent = RCPT_LEAD; $("rBiz").checked = false;
 }
 const mdOf = iso => { const [,m,d] = iso.split("-"); return `${+m}/${+d}`; };
 const mdNum = md => { const [m,d] = md.split("/"); return +m*31 + +d; };
@@ -1615,7 +1627,7 @@ function payFrom(d){
   return hit ? hit[0] : (d.payment === "card" ? fc : "cash");
 }
 async function readRcpt(url, sample, file){
-  $("rcptTitle").textContent = "Add a receipt"; $("rcptLead").textContent = RCPT_LEAD;
+  $("rcptTitle").textContent = "Add a receipt"; $("rcptLead").textContent = RCPT_LEAD; $("rBiz").checked = false;
   rcptStep("reading");
   $("rcptReadingText").textContent = sample ? "Reading sample receipt…" : "Reading the receipt with Google Cloud Vision…";
   let readErr = ""; lastReadErr = "";
@@ -1724,15 +1736,16 @@ function saveRcpt(){
   if (sum !== rcpt.total){ $("rErr").textContent = `Items add up to ${yen(sum)} but the total is ${yen(rcpt.total)}. Fix an amount or add an item.`; return null; }
   const cats = new Set(items.map(i=>i[1]));
   const apply = t => { if (cats.size > 1){ t.splits = items; delete t.cat; t.st = "fill"; } else { delete t.splits; t.cat = [...cats][0]; t.st = "ok"; } };
-  let msg;
+  let msg, target;
   if (rcptMatchTx){
-    const t = rcptMatchTx; t.src = [...new Set([...t.src, "rcp"])]; apply(t);
+    const t = rcptMatchTx; target = t; t.src = [...new Set([...t.src, "rcp"])]; apply(t);
     msg = `Receipt matched to ${t.m} · ${items.length} item${items.length>1?"s":""}`;
   } else {
-    const t = {id:"r"+Date.now(), d:mdOf(rcpt.date), card:rcpt.pay, m:rcpt.store, amt:rcpt.total, src:["rcp"]}; apply(t);
+    const t = {id:"r"+Date.now(), d:mdOf(rcpt.date), card:rcpt.pay, m:rcpt.store, amt:rcpt.total, src:["rcp"]}; apply(t); target = t;
     TX.push(t); TX.sort((a,b)=>mdNum(b.d)-mdNum(a.d));
     msg = `Added ${rcpt.store} · ${yen(rcpt.total)}${rcpt.pay==="cash"?" · Cash":""}`;
   }
+  if ($("rBiz").checked && target) target.biz = true;
   $("rcptCount").textContent = +$("rcptCount").textContent + 1;
   closeAll(); render();
   return msg;
