@@ -561,6 +561,7 @@ section.card.swipe-r{animation:mf-swr .25s ease-out}
   <button type="button" role="menuitem" id="goAmz" hidden><span class="ic">AMZN</span><span><b>Import Amazon</b><small>From an order history screenshot</small></span></button>
   <button type="button" role="menuitem" id="goPP"><span class="ic">PAY</span><span><b>Import PayPay</b><small>From a transfer history screenshot</small></span></button>
   <button type="button" role="menuitem" id="goRcpt"><span class="ic">RCPT</span><span><b>Add a receipt</b><small>Take a photo or pick from library</small></span></button>
+  <button type="button" role="menuitem" id="goManual"><span class="ic">ABC</span><span><b>Enter by hand</b><small>Type a charge or cash spending</small></span></button>
   <button type="button" role="menuitem" id="goBack"><span class="ic">¥</span><span><b>Log a payback</b><small>Cash or PayPay you got back</small></span></button>
 </div>
 <button class="fab" type="button" id="openForm" aria-label="Add" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">＋</button>
@@ -577,6 +578,7 @@ section.card.swipe-r{animation:mf-swr .25s ease-out}
       <label for="rcptCam"><input type="file" id="rcptCam" accept="image/*" capture="environment"><span class="ic2">◉</span><b>Take photo</b></label>
       <label for="rcptLib"><input type="file" id="rcptLib" accept="image/*" multiple><span class="ic2">▦</span><b>From library</b></label>
     </div>
+    <button class="linkbtn" type="button" id="rcptManual">Enter by hand instead</button>
     <button class="linkbtn" type="button" id="rcptSample">Try with a sample receipt</button>
   </div>
   <div class="reading" id="rcptReading" hidden><span id="rcptReadingText">Reading receipt…</span><div class="track"><i></i></div></div>
@@ -1439,6 +1441,18 @@ $("amzAdd").addEventListener("click", ()=>{
   closeAll(); render();
   toast(`Split ${pick.length} Amazon charge${pick.length>1?"s":""} into ${pick.reduce((a,o)=>a+o.items.length,0)} items`);
 });
+// 手入力：レシート確認フォームを空のまま開く。保存・カード明細との突き合わせは写真のレシートと同じ
+function openManual(){
+  openRcpt(); shootAgain = false;
+  rcpt = {store:"", date:TODAY_ISO, total:0, pay:"cash", items:[["","Food",0]]};
+  $("rcptTitle").textContent = "Enter by hand";
+  $("rcptShot").style.backgroundImage = ""; $("rcptShot").textContent = "HAND";
+  $("rStore").value = ""; $("rTotal").value = ""; $("rDate").value = rcpt.date; $("rPay").innerHTML = cardOptions("cash");
+  $("rErr").textContent = ""; lastReadErr = ""; $("rNote").textContent = "Type the store, total and items, then save.";
+  renderRcptItems(); updateRcpt(); rcptStep("review"); $("rStore").focus();
+}
+$("goManual").addEventListener("click", openManual);
+$("rcptManual").addEventListener("click", openManual);
 $("goRcpt").addEventListener("click", ()=>{
   if (!visionKey()) return openRcpt();
   toggleMenu(false); $("rcptLib").value = ""; $("rcptLib").click();
@@ -1456,6 +1470,7 @@ function openRcpt(){
   setTimeout(()=>{ $("rNoKey").hidden = !!visionKey(); });
   $("menu").hidden = true; $("rcptSheet").hidden = $("scrim").hidden = false; $("openForm").hidden = true;
   document.body.style.overflow = "hidden"; rcptStep("pick"); $("rcptCam").value = $("rcptLib").value = "";
+  $("rcptTitle").textContent = "Add a receipt";
 }
 const mdOf = iso => { const [,m,d] = iso.split("-"); return `${+m}/${+d}`; };
 const mdNum = md => { const [m,d] = md.split("/"); return +m*31 + +d; };
@@ -1576,6 +1591,7 @@ function payFrom(d){
   return hit ? hit[0] : (d.payment === "card" ? fc : "cash");
 }
 async function readRcpt(url, sample, file){
+  $("rcptTitle").textContent = "Add a receipt";
   rcptStep("reading");
   $("rcptReadingText").textContent = sample ? "Reading sample receipt…" : "Reading the receipt with Google Cloud Vision…";
   let readErr = ""; lastReadErr = "";
