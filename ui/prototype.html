@@ -306,6 +306,7 @@ section.card.swipe-r{animation:mf-swr .25s ease-out}
 .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .tag{font-size:10px;font-family:var(--font-num);border-radius:0;padding:0 5px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
 .tag.card{background:var(--bg)}
+.tag.cashtag{background:var(--accent);border-color:var(--accent);color:var(--surface);font-weight:700}
 .tag.amz{border-color:var(--plan);color:var(--plan)}
 .tag.amx{border-color:var(--ink);color:var(--ink)}
 .tag.pp{border-color:var(--accent);color:var(--accent)}
@@ -1053,7 +1054,7 @@ function renderView(){
 const catSel = (attr, cur) => `<select class="tag-sel" ${attr} aria-label="Change category">${CAT_ORDER.map(c=>`<option ${c===cur?"selected":""}>${c}</option>`).join("")}</select>`;
   $("tx").innerHTML = rows.length ? rows.map(t=>{
     const st = (t.st==="miss" && /AMAZON/.test(t.m||"")) ? ["miss","Needs order"] : (stLabel[t.st] || stLabel.ok), r = received(t);
-    const tags = `<span class="tag card">${short(t.card)}</span>`
+    const tags = `<span class="tag card${t.card==="cash"?" cashtag":""}">${short(t.card)}</span>`
       + (t.src||[]).map(s=>{ const L = srcLabel[s] || ["", esc(String(s))]; return `<span class="tag ${L[0]}">${L[1]}</span>`; }).join("")
       + (t.splits?"":catSel(`data-txcat="${t.id}"`, t.cat||"Other")) + (t.note?`<span class="tag">${t.note}</span>`:"")
       + `<span class="st ${st[0]}">${st[1]}</span>`;
@@ -1709,7 +1710,7 @@ function saveRcpt(){
   } else {
     const t = {id:"r"+Date.now(), d:mdOf(rcpt.date), card:rcpt.pay, m:rcpt.store, amt:rcpt.total, src:["rcp"]}; apply(t);
     TX.push(t); TX.sort((a,b)=>mdNum(b.d)-mdNum(a.d));
-    msg = `Added ${rcpt.store} · ${yen(rcpt.total)}`;
+    msg = `Added ${rcpt.store} · ${yen(rcpt.total)}${rcpt.pay==="cash"?" · Cash":""}`;
   }
   $("rcptCount").textContent = +$("rcptCount").textContent + 1;
   closeAll(); render();
