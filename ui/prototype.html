@@ -308,6 +308,11 @@ section.card.swipe-r{animation:mf-swr .25s ease-out}
 .tag.card{background:var(--bg)}
 .tag.biz{border-color:var(--accent);color:var(--accent);font-weight:700}
 .tag.cashtag{background:var(--accent);border-color:var(--accent);color:var(--surface);font-weight:700}
+.tag.wait{border-style:dashed;border-color:#f08a24;color:#f08a24}
+.tag.both{background:#1a7f4e;border-color:#1a7f4e;color:#fff;font-weight:700}
+.tag.stmt{border-color:var(--ink);color:var(--ink)}
+.dupe{grid-column:2 / 4;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px;padding:8px 10px;border:1px solid #f08a24;border-radius:10px;font-size:12px}
+.dupe span{flex:1 1 100%}
 .tag.amz{border-color:var(--plan);color:var(--plan)}
 .tag.amx{border-color:var(--ink);color:var(--ink)}
 .tag.pp{border-color:var(--accent);color:var(--accent)}
@@ -897,6 +902,7 @@ let WISH = [
   {id:"w4", name:"Paperbacks ×3", cat:"Books", price:2640, prio:"l", on:false, note:"Can wait"},
 ];
 
+let waitOnly = false;  // カード明細待ちのレシートだけ表示（全部の月）
 let filter = "All", cardFilter = "all", showAllBacks = false;
 const CAT_ORDER = ["Food","dis","Friends","Business","Gadgets","Clothing","Household","Transport","Cafe","Hobbies","Books","Subscriptions","Other"];
 const txById = id => TX.find(t=>t.id===id);
@@ -906,6 +912,21 @@ const linesOf = t => (t.splits ? t.splits.map(s=>({cat:s[1], amt:s[2]})) : [{cat
   .map(l => ({...l, net: l.amt - received(t) * l.amt / t.amt}));  // 受け取り分は内訳に按分
 // 経費の印：自分でチェックしたらそれを優先。未設定のときは Business カテゴリを経費とみなす
 const isBiz = t => t.biz !== undefined ? !!t.biz : (t.cat==="Business" || (t.splits||[]).some(x=>x[1]==="Business"));
+// レシートとカード明細の突き合わせ状態: both=両方そろった / wait=レシートだけ（明細待ち） / card=明細だけ / ""=現金など
+const hasRcpt = t => (t.src||[]).includes("rcp");
+const linkState = t => t.card==="cash" ? "" : !/^[rp]/.test(t.id) ? (hasRcpt(t) ? "both" : "card") : hasRcpt(t) ? "wait" : "";
+// 日付の差（日数）。年と月をまたいでも正しく数える
+const isoOf = t => t.iso || `${mdYM(t.d)}-${String(+String(t.d).split("/")[1]).padStart(2,"0")}`;
+const dayGap = (a,b) => Math.abs(Date.parse(a)-Date.parse(b))/86400000;
+const nearest = (list, iso) => list.filter(x=>dayGap(isoOf(x),iso)<=3).sort((a,b)=>dayGap(isoOf(a),iso)-dayGap(isoOf(b),iso))[0] || null;
+// 自動で重ならなかったが、同じ支払いかもしれないレシート（Cash で保存した・別のカードで保存した など）
+const dupeOf = (t, all) => linkState(t)!=="card" || !/^[fa]/.test(t.id) || t.src.includes("amz") ? null
+  : nearest(all.filter(x=>x.id.startsWith("r") && hasRcpt(x) && x.amt===t.amt && !(t.notSame||[]).includes(x.id)), isoOf(t));
+// レシートの履歴を、カード明細の ID・日付・カードに差し替える。ひもづいたペイバックも付け替える
+function stampCard(rc, c){
+  BACKS.forEach(b=>{ if (b.tx===rc.id) b.tx = c.id; });
+  Object.assign(rc, c);
+}
 const short = c => c==="cash" ? "Cash" : !CARDS[c] ? "Card" : c.startsWith("fc") ? CARDS[c].name : `${CARDS[c].name}${CARDS[c].label.slice(-4)}`;
 // 選べるカード: 現金・freee のカード・（サンプル表示中なら）サンプルのカード
 const cardChoices = () => Object.entries(CARDS).filter(([k])=>k==="cash" || k.startsWith("fc") || SAMPLE);
@@ -1054,23 +1075,33 @@ function renderView(){
   $("filters").innerHTML = ["All", ...CAT_ORDER.filter(c=>(byCat[c]?byCat[c].s>0:TX.some(t=>subAmt(t)>0)) || c===filter)]
     .map(c=>`<option value="${c}" ${filter===c?"selected":""}>${c==="All"?"All categories":c}</option>`).join("");
 
-  const rows = TX.filter(t => (cardFilter==="all" || t.card===cardFilter)
+  const waiting = TX_ALL().filter(t=>linkState(t)==="wait");
+  if (!waiting.length) waitOnly = false;
+  if (waiting.length) $("cardFilters").insertAdjacentHTML("afterbegin", `<button class="chip" aria-pressed="${waitOnly}" id="waitChip">Waiting for card · ${waiting.length}</button>`);
+  const rows = (waitOnly ? waiting : TX).filter(t => (cardFilter==="all" || t.card===cardFilter)
     && (filter==="All" || (t.splits ? t.splits.some(s=>s[1]===filter) : t.cat===filter)));
   const stLabel = {ok:["ok","Matched"], fill:["fill","Itemized"], miss:["miss","Needs receipt"]};
   const srcLabel = {amz:["amz","Amazon"], rcp:["rcp","Receipt"], amx:["amx","Amex sheet"], pp:["pp","PayPay"], freee:["","freee"]};
 const catSel = (attr, cur) => `<select class="tag-sel" ${attr} aria-label="Change category">${CAT_ORDER.map(c=>`<option ${c===cur?"selected":""}>${c}</option>`).join("")}</select>`;
   $("tx").innerHTML = rows.length ? rows.map(t=>{
     const st = (t.st==="miss" && /AMAZON/.test(t.m||"")) ? ["miss","Needs order"] : (stLabel[t.st] || stLabel.ok), r = received(t);
-    const tags = `<span class="tag card${t.card==="cash"?" cashtag":""}">${short(t.card)}</span>`
+    const ls = linkState(t), cn = esc(short(t.card)), amzn = (t.src||[]).includes("amz");
+    const linkTag = ls==="both" ? `<span class="tag both">✓ Receipt + ${cn}</span>`
+      : ls==="wait" ? `<span class="tag wait">Receipt · waiting for ${cn}</span>`
+      : ls==="card" ? `<span class="tag stmt">${cn}${amzn || t.st!=="miss" ? "" : " · no receipt"}</span>`
+      : `<span class="tag card${t.card==="cash"?" cashtag":""}">${cn}</span>`;
+    const dup = dupeOf(t, TX_ALL());
+    const dupe = dup ? `<div class="dupe"><span>Same payment as your ${dup.card==="cash"?"cash ":""}receipt ${dup.d} ${esc(dup.m)} · ${yen(dup.amt)}?</span><button class="btn sm" type="button" data-same="${t.id}" data-rc="${dup.id}">Yes, combine</button><button class="btn sm ghost" type="button" data-notsame="${t.id}" data-rc="${dup.id}">No</button></div>` : "";
+    const tags = linkTag
       + (isBiz(t) ? `<span class="tag biz">Expense</span>` : "")
-      + (t.src||[]).map(s=>{ const L = srcLabel[s] || ["", esc(String(s))]; return `<span class="tag ${L[0]}">${L[1]}</span>`; }).join("")
+      + (t.src||[]).filter(s=>!(ls && ["rcp","freee","amx"].includes(s))).map(s=>{ const L = srcLabel[s] || ["", esc(String(s))]; return `<span class="tag ${L[0]}">${L[1]}</span>`; }).join("")
       + (t.splits?"":catSel(`data-txcat="${t.id}"`, t.cat||"Other")) + (t.note?`<span class="tag">${t.note}</span>`:"")
-      + `<span class="st ${st[0]}">${st[1]}</span>`;
+      + (st[1]==="Itemized" || st[1]==="Needs order" ? `<span class="st ${st[0]}">${st[1]}</span>` : "");
     const splits = t.splits ? `<div class="splits">${t.splits.map((s,k)=>`<div><span>${esc(s[0])} · ${catSel(`data-txcat="${t.id}" data-k="${k}"`, s[1])}</span><span class="num">${yen(s[2])}</span></div>`).join("")}</div>` : "";
     const bk = BACKS.filter(b=>b.tx===t.id);
     const backs = bk.length ? `<div class="splits back">${bk.map(b=>`<div><span>Split · ${esc(b.who)} (${b.method==="cash"?"Cash":"PayPay"})</span><span class="num ${b.status==="in"?"in":"wait"}">${b.status==="in"?"−"+yen(b.amt):"Pending "+yen(b.amt)}</span></div>`).join("")}</div>` : "";
     const amt = r ? `<s>${yen(t.amt)}</s>${yen(t.amt-r)}` : yen(t.amt);
-    return `<li data-txrow="${t.id}"><span class="d num">${t.d}</span><div><div class="m">${esc(t.m)}</div><div class="tags">${tags}</div></div><span class="amt num">${amt}</span>${splits}${backs}</li>`;
+    return `<li data-txrow="${t.id}"><span class="d num">${t.d}</span><div><div class="m">${esc(t.m)}</div><div class="tags">${tags}</div></div><span class="amt num">${amt}</span>${splits}${backs}${dupe}</li>`;
   }).join("") : `<li class="empty">${TX.length ? "No charges match" : "No charges yet. Card statements will come in here."}</li>`;
   const sum = rows.flatMap(linesOf).filter(l=>filter==="All"||l.cat===filter).reduce((a,l)=>a+l.net,0);
   $("txCount").textContent = `${rows.length} charges · net${filter!=="All"?" ("+filter+")":""}`;
@@ -1194,7 +1225,7 @@ function openTxSheet(id){
   txsId = id;
   $("txsDel").classList.remove("sure"); $("txsDel").textContent = "Delete this charge"; $("txsBiz").checked = isBiz(t);
   $("txsTitle").textContent = t.m;
-  $("txsInfo").textContent = `${short(t.card)} · ${t.d} · ${yen(t.amt)}${received(t)?` · ${yen(received(t))} paid back`:""}`;
+  $("txsInfo").textContent = `${short(t.card)} · ${t.d} · ${yen(t.amt)}${received(t)?` · ${yen(received(t))} paid back`:""}${linkState(t)==="both" && t.freee ? ` · on statement as ${t.freee}` : ""}`;
   const linked = BACKS.filter(b=>b.tx===id), left = t.amt - received(t) - pending(t);
   const free = BACKS.filter(b=>!b.tx && b.amt <= left);
   $("txsLinked").innerHTML = linked.length ? `<p class="txs-h">Linked paybacks</p><ul class="txs-list">${linked.map(b=>`<li><span>${esc(b.who)} · ${b.method==="cash"?"Cash":"PayPay"} · ${yen(b.amt)}</span><button class="btn sm ghost" type="button" data-unlink="${b.id}">Unlink</button></li>`).join("")}</ul>` : "";
@@ -1214,7 +1245,17 @@ $("txsDel").addEventListener("click", ()=>{
   if (String(t.id).startsWith("f") && !DELETED.includes(t.id)) DELETED.push(t.id);
   closeAll(); render(); toast(`Deleted ${t.m} · ${yen(t.amt)}`);
 });
+$("cardFilters").addEventListener("click", e=>{ if (e.target.closest("#waitChip")){ waitOnly = !waitOnly; render(); } });
 $("tx").addEventListener("click", e=>{
+  const y = e.target.closest("[data-same]"), n = e.target.closest("[data-notsame]");
+  if (y || n){
+    const t = txById(y ? y.dataset.same : n.dataset.notsame), rc = txById((y||n).dataset.rc); if (!t || !rc) return;
+    if (n){ t.notSame = [...(t.notSame||[]), rc.id]; render(); return; }
+    TX = TX.filter(x=>x!==t);
+    if (rc.biz===undefined && t.biz!==undefined) rc.biz = t.biz;
+    stampCard(rc, {id:t.id, d:t.d, iso:isoOf(t), card:t.card, freee:t.freee || t.m});
+    TX.sort((a,b)=>mdNum(b.d)-mdNum(a.d)); render(); toast(`Combined ${rc.m} · ${yen(rc.amt)}`); return;
+  }
   if (e.target.closest("select,button,a,input")) return;
   const li = e.target.closest("[data-txrow]"); if (li) openTxSheet(li.dataset.txrow);
 });
@@ -1660,7 +1701,7 @@ function renderRcptItems(){
 }
 function findMatch(){
   if (rcpt.pay==="cash" || !rcpt.total) return null;
-  return TX.find(t=>t.card===rcpt.pay && t.amt===rcpt.total && Math.abs(mdNum(t.d)-mdNum(mdOf(rcpt.date)))<=3 && !t.src.includes("rcp")) || null;
+  return nearest(TX.filter(t=>t.card===rcpt.pay && t.amt===rcpt.total && linkState(t)==="card"), rcpt.date);
 }
 function updateRcpt(){
   rcpt.store = $("rStore").value.trim(); rcpt.total = Math.round(+$("rTotal").value || 0);
@@ -2082,8 +2123,8 @@ async function syncFreee(manual){
     const have = TX.find(x=>x.id===id);
     if (have){ Object.assign(have, {d:md, iso:t.date, card, amt:t.amount}); continue; }
     // レシートで先に登録した支出（現金以外）と同じ金額・前後3日なら、そのレシートを明細に重ねる
-    const rc = TX.find(x=>x.id.startsWith("r") && x.card!=="cash" && x.amt===t.amount && Math.abs(mdNum(x.d)-mdNum(md))<=3);
-    if (rc){ Object.assign(rc, {id, d:md, iso:t.date, card, freee:t.description}); merged++; continue; }
+    const rc = nearest(TX.filter(x=>linkState(x)==="wait" && x.amt===t.amount), t.date);
+    if (rc){ stampCard(rc, {id, d:md, iso:t.date, card, freee:t.description}); merged++; continue; }
     TX.push({id, d:md, iso:t.date, card, m:t.description, amt:t.amount, src:["freee"], st:"miss", cat:guessCat(t.description, "Other")});
     added++;
   }
